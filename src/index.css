@@ -1,0 +1,242 @@
+@import "tailwindcss";
+
+@theme {
+  --font-serif: "Cormorant Garamond", Georgia, serif;
+  --font-ceremonial: "Cinzel", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-obsidian: #08080A;
+  --color-charcoal: #121215;
+  --color-espresso: #1A1714;
+  --color-alabaster: #F6F2EA;
+  --color-parchment: #EBE4D6;
+  --color-gold: #C8A24A;
+  --color-gold-bright: #E6CA7E;
+  --color-gold-hover: #A88332;
+  --color-ink: #171513;
+  --color-slate-muted: #656057;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: var(--font-sans);
+    letter-spacing: -0.004em;
+    background-color: #08080A;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-serif);
+    font-optical-sizing: auto;
+    letter-spacing: -0.012em;
+  }
+}
+
+.font-ceremonial {
+  font-family: var(--font-ceremonial);
+  letter-spacing: 0.08em;
+}
+
+.tabular-nums {
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+/* Satin Champagne Gold Metallic Gradient & Specular Foil */
+.bg-gold-satin {
+  background-image: linear-gradient(125deg, #F0D999 0%, #C8A24A 48%, #9F7A2B 100%);
+}
+
+.text-gold-gradient {
+  background-image: linear-gradient(
+    115deg,
+    #D6B25E 0%,
+    #FFF0C2 32%,
+    #C8A24A 58%,
+    #F5DC9B 84%,
+    #B68E36 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  padding-right: 0.14em;
+}
+
+/* Atmospheric Candlelit Obsidian Surface (Warm Bronze Falloff + Micro-Grain — Zero Neon) */
+.bg-obsidian-ambient {
+  background-color: #08080A;
+  background-image:
+    radial-gradient(ellipse 72% 48% at 50% 0%, rgba(200, 162, 74, 0.10) 0%, transparent 70%),
+    radial-gradient(ellipse 46% 42% at 86% 100%, rgba(168, 131, 50, 0.065) 0%, transparent 65%),
+    linear-gradient(180deg, rgba(255, 248, 232, 0.015) 0%, transparent 30%, rgba(0, 0, 0, 0.25) 100%);
+}
+
+/* Tactile Warm Architectural Travertine & Heavyweight Paper Surface (GPU-Fast) */
+.bg-ivory-architectural {
+  background-color: #F6F2EA;
+  background-image:
+    radial-gradient(ellipse 80% 45% at 50% 0%, rgba(200, 162, 74, 0.08) 0%, transparent 70%),
+    radial-gradient(ellipse 60% 35% at 15% 85%, rgba(180, 146, 80, 0.045) 0%, transparent 68%),
+    repeating-linear-gradient(
+      90deg,
+      rgba(23, 21, 19, 0.014) 0px,
+      rgba(23, 21, 19, 0.014) 1px,
+      transparent 1px,
+      transparent 28px
+    );
+}
+
+/* Architectural Editorial Card Tactile Elevation */
+.editorial-surface {
+  transition: transform 320ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 320ms cubic-bezier(0.16, 1, 0.3, 1), border-color 280ms ease;
+}
+.editorial-surface:hover {
+  transform: translateY(-2px);
+}
+
+/* Luxury Satin-Gold Button with Crisp Specular Sweep */
+.btn-luxury-gold {
+  position: relative;
+  overflow: hidden;
+  background-image: linear-gradient(125deg, #E5C878 0%, #C8A24A 52%, #A68131 100%);
+  color: #08080A;
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), filter 180ms ease;
+}
+
+.btn-luxury-gold::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 25%, rgba(255, 250, 232, 0.38) 50%, transparent 75%);
+  transform: translateX(-115%);
+  transition: transform 520ms cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: none;
+}
+
+.btn-luxury-gold:hover::after {
+  transform: translateX(115%);
+}
+
+.btn-luxury-gold:active {
+  transform: scale(0.985);
+}
+
+/* Obsidian CTA with Refined Gold Underline / Fill Transition */
+.btn-luxury-obsidian {
+  position: relative;
+  overflow: hidden;
+  background-color: #121110;
+  color: #F6F2EA;
+  transition: color 200ms ease, background-color 200ms ease, transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.btn-luxury-obsidian:hover {
+  background-color: #C8A24A;
+  color: #08080A;
+}
+
+.btn-luxury-obsidian:active {
+  transform: scale(0.985);
+}
+
+/* Architectural Hover Underline for Nav Links */
+.nav-link-luxury {
+  position: relative;
+}
+
+.nav-link-luxury::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: -4px;
+  width: 100%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #C8A24A, transparent);
+  transform: scaleX(0);
+  transform-origin: center;
+  transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.nav-link-luxury:hover::after,
+.nav-link-luxury[data-active="true"]::after {
+  transform: scaleX(1);
+}
+
+/* Gentle Cinematic Hero Framing Zoom */
+@keyframes heroBreath {
+  0% {
+    transform: scale(1.0);
+  }
+  100% {
+    transform: scale(1.06);
+  }
+}
+
+.hero-cinematic {
+  animation: heroBreath 24s ease-out forwards;
+  will-change: transform;
+}
+
+/* Bespoke Brushed-Brass Range Slider */
+input[type="range"].auresta-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 3px;
+  background: linear-gradient(90deg, rgba(200, 162, 74, 0.85), rgba(255, 255, 255, 0.16));
+  outline: none;
+}
+
+input[type="range"].auresta-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  background: linear-gradient(135deg, #F0D999, #C8A24A);
+  border: 2px solid #08080A;
+  box-shadow: 0 0 0 1px rgba(200, 162, 74, 0.7);
+  cursor: pointer;
+  transition: transform 150ms ease;
+}
+
+input[type="range"].auresta-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.18);
+}
+
+input[type="range"].auresta-slider::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 0;
+  background: linear-gradient(135deg, #F0D999, #C8A24A);
+  border: 2px solid #08080A;
+  box-shadow: 0 0 0 1px rgba(200, 162, 74, 0.7);
+  cursor: pointer;
+}
+
+/* Subtle Luxury Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(200, 162, 74, 0.35);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(200, 162, 74, 0.65);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .hero-cinematic {
+    animation: none;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

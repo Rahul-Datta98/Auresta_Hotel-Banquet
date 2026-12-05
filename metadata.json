@@ -1,0 +1,6 @@
+{
+  "name": "Hotel Auresta & Banquet Hall + AurestaOS",
+  "description": "Flagship five-star luxury hospitality portal and unified hotel operations suite (PMS, Restaurant POS, Live KDS, Banquet Engine & WhatsApp Automation) for Hotel Auresta, Agartala.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
