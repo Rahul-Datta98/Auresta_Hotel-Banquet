@@ -31,6 +31,12 @@ import {
   KineticHeritageRibbon,
   ParallaxFrame,
 } from './ScrollChoreography';
+import {
+  CornerFiligree,
+  GoldTiltCard,
+  MagneticWrap,
+  SpotlightSurface,
+} from './LuxuryEffects';
 
 const CUISINES: ('All' | CuisineType)[] = [
   'All',
@@ -241,19 +247,21 @@ export function FineDiningAndGallery({ onSwitchToOS }: { onSwitchToOS: () => voi
                 royal table.&rdquo;
               </p>
               <div className="pt-2">
-                <button
-                  type="button"
-                  onClick={() => setQrDrawerOpen(true)}
-                  className="btn-luxury-obsidian inline-flex items-center gap-2.5 px-6 py-4 text-xs font-semibold uppercase tracking-[0.18em] whitespace-nowrap"
-                >
-                  <QrCode className="w-4 h-4 text-[#E6CA7E]" />
-                  Order to Room / Pre-Order Table
-                  {cartItemCount > 0 && (
-                    <span className="font-mono ml-1 text-[#E6CA7E] tabular-nums">
-                      ({cartItemCount})
-                    </span>
-                  )}
-                </button>
+                <MagneticWrap strength={5}>
+                  <button
+                    type="button"
+                    onClick={() => setQrDrawerOpen(true)}
+                    className="btn-luxury-obsidian inline-flex items-center gap-2.5 px-6 py-4 text-xs font-semibold uppercase tracking-[0.18em] whitespace-nowrap"
+                  >
+                    <QrCode className="w-4 h-4 text-[#E6CA7E]" />
+                    Order to Room / Pre-Order Table
+                    {cartItemCount > 0 && (
+                      <span className="font-mono ml-1 text-[#E6CA7E] tabular-nums">
+                        ({cartItemCount})
+                      </span>
+                    )}
+                  </button>
+                </MagneticWrap>
               </div>
             </EditorialReveal>
 
@@ -266,11 +274,12 @@ export function FineDiningAndGallery({ onSwitchToOS }: { onSwitchToOS: () => voi
                     className="w-full h-full object-cover"
                   />
                 </ParallaxFrame>
+                <CornerFiligree colorClass="border-[#E6CA7E]/55" />
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-3.5 border border-[#E6CA7E]/30"
+                  className="pointer-events-none absolute inset-3.5 border border-[#E6CA7E]/25"
                 />
-                <div className="absolute bottom-4 left-4 bg-[#08080A]/85 backdrop-blur-sm px-4 py-2 border border-[#C8A24A]/35 text-[11px] uppercase tracking-[0.18em] text-[#E6CA7E] tabular-nums">
+                <div className="absolute bottom-4 left-4 bg-[#08080A]/85 backdrop-blur-sm px-4 py-2 border border-[#C8A24A]/35 text-[11px] uppercase tracking-[0.18em] text-[#E6CA7E] tabular-nums z-20">
                   7:00 AM – 11:30 PM · 24/7 In-Room Dining
                 </div>
               </div>
@@ -499,7 +508,8 @@ export function FineDiningAndGallery({ onSwitchToOS }: { onSwitchToOS: () => voi
               />
             </ParallaxFrame>
             <div className="absolute inset-0 bg-gradient-to-t from-[#0B0B0D]/85 via-transparent to-transparent lg:bg-gradient-to-r lg:from-transparent lg:to-[#0B0B0D]/75 pointer-events-none" />
-            <EditorialReveal className="absolute bottom-7 left-7 right-7">
+            <CornerFiligree colorClass="border-[#E6CA7E]/45" />
+            <EditorialReveal className="absolute bottom-7 left-7 right-7 z-20">
               <p className="font-ceremonial text-[11px] uppercase tracking-[0.26em] text-[#E6CA7E]">
                 The Onyx &amp; Brass Lounge
               </p>
@@ -509,66 +519,71 @@ export function FineDiningAndGallery({ onSwitchToOS }: { onSwitchToOS: () => voi
             </EditorialReveal>
           </div>
 
-          <EditorialReveal delay={0.08} className="lg:col-span-6 p-8 sm:p-12 lg:p-16 flex flex-col justify-center bg-obsidian-ambient">
-            <p className="font-ceremonial text-[11px] uppercase tracking-[0.28em] text-[#E6CA7E] mb-2">
-              Interactive House Privileges
-            </p>
-            <h2 className="font-serif text-3xl sm:text-4xl lg:text-[42px] text-[#F6F2EA] font-medium mb-8">
-              Effortless Five-Star <span className="italic font-normal text-gold-gradient">Attentiveness</span>
-            </h2>
+          <SpotlightSurface className="lg:col-span-6 bg-obsidian-ambient flex flex-col justify-center">
+            <CornerFiligree colorClass="border-[#E6CA7E]/30" />
+            <EditorialReveal delay={0.08} className="relative z-10 p-8 sm:p-12 lg:p-16 flex flex-col justify-center">
+              <p className="font-ceremonial text-[11px] uppercase tracking-[0.28em] text-[#E6CA7E] mb-2">
+                Interactive House Privileges
+              </p>
+              <h2 className="font-serif text-3xl sm:text-4xl lg:text-[42px] text-[#F6F2EA] font-medium mb-8">
+                Effortless Five-Star <span className="italic font-normal text-gold-gradient">Attentiveness</span>
+              </h2>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {SIGNATURE_SERVICES.map((svc, idx) => {
-                const active = idx === activeServiceIdx;
-                return (
-                  <button
-                    key={svc.title}
-                    type="button"
-                    onClick={() => setActiveServiceIdx(idx)}
-                    className={`text-left p-4 border transition-all ${
-                      active
-                        ? 'bg-[#1A1610] border-[#C8A24A] shadow-[inset_0_1px_0_rgba(230,202,126,0.3)]'
-                        : 'bg-white/[0.02] border-white/10 hover:border-white/25'
-                    }`}
-                  >
-                    <div className="flex items-baseline gap-2.5">
-                      <span className="font-serif italic text-sm text-[#E6CA7E]">{svc.num}</span>
-                      <h3 className="font-serif text-xl text-[#F6F2EA] font-normal">
-                        {svc.title}
-                      </h3>
-                    </div>
-                    <p className="text-xs text-[#F6F2EA]/60 mt-1.5 leading-relaxed">{svc.desc}</p>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Direct Concierge Dispatch Bar for Selected Privilege */}
-            <div className="mt-6 pt-5 border-t border-white/10 flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <p className="text-[10px] uppercase tracking-[0.2em] text-[#E6CA7E]">
-                  Selected Privilege · {activeService.num}
-                </p>
-                <p className="text-sm text-[#F6F2EA]/85 mt-0.5">{activeService.title}</p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {SIGNATURE_SERVICES.map((svc, idx) => {
+                  const active = idx === activeServiceIdx;
+                  return (
+                    <button
+                      key={svc.title}
+                      type="button"
+                      onClick={() => setActiveServiceIdx(idx)}
+                      className={`text-left p-4 border transition-all cursor-pointer ${
+                        active
+                          ? 'bg-[#1A1610] border-[#C8A24A] shadow-[inset_0_1px_0_rgba(230,202,126,0.3)]'
+                          : 'bg-white/[0.02] border-white/10 hover:border-white/25'
+                      }`}
+                    >
+                      <div className="flex items-baseline gap-2.5">
+                        <span className="font-serif italic text-sm text-[#E6CA7E]">{svc.num}</span>
+                        <h3 className="font-serif text-xl text-[#F6F2EA] font-normal">
+                          {svc.title}
+                        </h3>
+                      </div>
+                      <p className="text-xs text-[#F6F2EA]/60 mt-1.5 leading-relaxed">{svc.desc}</p>
+                    </button>
+                  );
+                })}
               </div>
-              <button
-                type="button"
-                onClick={() =>
-                  openWhatsAppModal({
-                    title: `Arrange ${activeService.title}`,
-                    recipientName: 'Hotel Auresta Butler Desk',
-                    recipientPhone: state.whatsappConfig.receptionPhone,
-                    triggerType: 'Signature Privilege Request',
-                    message: activeService.waPrompt,
-                  })
-                }
-                className="btn-luxury-gold inline-flex items-center gap-2 px-5 py-3 text-[11px] font-semibold uppercase tracking-[0.18em] whitespace-nowrap"
-              >
-                <MessageCircle className="w-3.5 h-3.5" />
-                Request via Concierge
-              </button>
-            </div>
-          </EditorialReveal>
+
+              {/* Direct Concierge Dispatch Bar for Selected Privilege */}
+              <div className="mt-6 pt-5 border-t border-white/10 flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <p className="text-[10px] uppercase tracking-[0.2em] text-[#E6CA7E]">
+                    Selected Privilege · {activeService.num}
+                  </p>
+                  <p className="text-sm text-[#F6F2EA]/85 mt-0.5">{activeService.title}</p>
+                </div>
+                <MagneticWrap strength={5}>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      openWhatsAppModal({
+                        title: `Arrange ${activeService.title}`,
+                        recipientName: 'Hotel Auresta Butler Desk',
+                        recipientPhone: state.whatsappConfig.receptionPhone,
+                        triggerType: 'Signature Privilege Request',
+                        message: activeService.waPrompt,
+                      })
+                    }
+                    className="btn-luxury-gold inline-flex items-center gap-2 px-5 py-3 text-[11px] font-semibold uppercase tracking-[0.18em] whitespace-nowrap"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    Request via Concierge
+                  </button>
+                </MagneticWrap>
+              </div>
+            </EditorialReveal>
+          </SpotlightSurface>
         </div>
       </section>
 
@@ -619,40 +634,41 @@ export function FineDiningAndGallery({ onSwitchToOS }: { onSwitchToOS: () => voi
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
             {filteredGallery.map((item, idx) => (
-              <motion.button
-                key={item.id}
-                layout
-                initial={{ opacity: 0, y: 26 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, amount: 0.15 }}
-                transition={{
-                  duration: 0.65,
-                  delay: (idx % 3) * 0.08,
-                  ease: [0.16, 1, 0.3, 1],
-                }}
-                type="button"
-                onClick={() => setLightboxIndex(idx)}
-                aria-label={`Inspect ${item.title}`}
-                className="group relative overflow-hidden bg-[#121215] text-left aspect-[16/10]"
-              >
-                <ImageWithFallback
-                  src={item.image}
-                  alt={item.title}
-                  className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
-                />
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-3 border border-[#E6CA7E]/0 group-hover:border-[#E6CA7E]/55 transition-colors duration-500"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#08080A]/85 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-end p-6">
-                  <div>
-                    <p className="text-[10px] uppercase tracking-[0.22em] text-[#E6CA7E]">
-                      {item.category}
-                    </p>
-                    <p className="font-serif text-xl text-[#F6F2EA] mt-0.5">{item.title}</p>
+              <GoldTiltCard key={item.id} maxTilt={3.5} className="aspect-[16/10]">
+                <motion.button
+                  layout
+                  initial={{ opacity: 0, y: 26 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true, amount: 0.15 }}
+                  transition={{
+                    duration: 0.65,
+                    delay: (idx % 3) * 0.08,
+                    ease: [0.16, 1, 0.3, 1],
+                  }}
+                  type="button"
+                  onClick={() => setLightboxIndex(idx)}
+                  aria-label={`Inspect ${item.title}`}
+                  className="group relative w-full h-full overflow-hidden bg-[#121215] text-left cursor-pointer shadow-[0_14px_34px_rgba(23,21,19,0.12)]"
+                >
+                  <ImageWithFallback
+                    src={item.image}
+                    alt={item.title}
+                    className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-3 border border-[#E6CA7E]/0 group-hover:border-[#E6CA7E]/55 transition-colors duration-500"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#08080A]/85 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-end p-6">
+                    <div>
+                      <p className="text-[10px] uppercase tracking-[0.22em] text-[#E6CA7E]">
+                        {item.category}
+                      </p>
+                      <p className="font-serif text-xl text-[#F6F2EA] mt-0.5">{item.title}</p>
+                    </div>
                   </div>
-                </div>
-              </motion.button>
+                </motion.button>
+              </GoldTiltCard>
             ))}
           </div>
         </div>

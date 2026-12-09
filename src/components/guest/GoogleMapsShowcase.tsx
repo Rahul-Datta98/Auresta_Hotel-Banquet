@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { AurestaCrest } from '../AurestaLogo';
 import { ArchitecturalRule, EditorialReveal } from './ScrollChoreography';
+import { CornerFiligree, MagneticWrap } from './LuxuryEffects';
 
 /**
  * Exact coordinates and listing URL supplied for Hotel Auresta & Banquet Hall, Agartala.
@@ -614,15 +615,17 @@ export function GoogleMapsShowcase() {
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
-              <a
-                href={OFFICIAL_DIRECTIONS_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="btn-luxury-gold inline-flex items-center gap-2 px-5 py-3 text-[11px] font-semibold uppercase tracking-[0.18em] whitespace-nowrap"
-              >
-                <Navigation className="w-3.5 h-3.5" />
-                Get Turn-by-Turn Directions
-              </a>
+              <MagneticWrap strength={4}>
+                <a
+                  href={OFFICIAL_DIRECTIONS_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn-luxury-gold inline-flex items-center gap-2 px-5 py-3 text-[11px] font-semibold uppercase tracking-[0.18em] whitespace-nowrap"
+                >
+                  <Navigation className="w-3.5 h-3.5" />
+                  Get Turn-by-Turn Directions
+                </a>
+              </MagneticWrap>
               <a
                 href={mapExternalUrl}
                 target="_blank"
@@ -638,7 +641,8 @@ export function GoogleMapsShowcase() {
         </EditorialReveal>
 
         {/* Main 12-Column Interactive Split: Live Google Map + Live Google Places Dossier */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 border border-[#C8A24A]/30 bg-[#0D0D10] shadow-[0_28px_80px_rgba(0,0,0,0.55)] overflow-hidden">
+        <div className="relative grid grid-cols-1 lg:grid-cols-12 border border-[#C8A24A]/35 brass-frame-glow bg-[#0D0D10] shadow-[0_28px_80px_rgba(0,0,0,0.55)] overflow-hidden">
+          <CornerFiligree colorClass="border-[#E6CA7E]/45" />
           {/* Left 7 cols: Live Interactive Google Map */}
           <div className="lg:col-span-7 relative h-[440px] lg:h-[580px] w-full bg-[#111216]">
             {apiKey ? (

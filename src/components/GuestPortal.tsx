@@ -32,6 +32,15 @@ import {
   KineticHeritageRibbon,
   ParallaxFrame,
 } from './guest/ScrollChoreography';
+import {
+  AnimatedMetric,
+  AurestaCurtainReveal,
+  CandlelightMotes,
+  CornerFiligree,
+  GoldTiltCard,
+  MagneticWrap,
+  SpotlightSurface,
+} from './guest/LuxuryEffects';
 
 interface GuestPortalProps {
   onSwitchToOS: () => void;
@@ -218,6 +227,9 @@ export function GuestPortal({ onSwitchToOS }: GuestPortalProps) {
 
   return (
     <main className="min-h-screen bg-[#F6F2EA] text-[#171513]">
+      {/* Theatrical Once-Per-Session Architectural Crest Curtain Reveal */}
+      <AurestaCurtainReveal />
+
       {/* A. INTERACTIVE CINEMATIC HERO WITH 4-SCENE REEL & SCROLL PARALLAX */}
       <section
         ref={heroSectionRef}
@@ -248,11 +260,16 @@ export function GuestPortal({ onSwitchToOS }: GuestPortalProps) {
           <div className="absolute inset-0 bg-gradient-to-r from-[#08080A]/75 via-transparent to-[#08080A]/40" />
         </motion.div>
 
-        {/* Subtle Architectural Monograph Hairline Frame */}
+        {/* Whisper-Quiet Ambient Golden Candlelight Motes */}
+        <CandlelightMotes className="z-[2] opacity-85" />
+
+        {/* Subtle Architectural Monograph Hairline Frame with Brass Corner Filigree */}
         <div
           aria-hidden="true"
-          className="hidden lg:block pointer-events-none absolute inset-x-8 top-20 bottom-6 border border-[#C8A24A]/18"
-        />
+          className="hidden lg:block pointer-events-none absolute inset-x-8 top-20 bottom-6 border border-[#C8A24A]/20 z-[3]"
+        >
+          <CornerFiligree colorClass="border-[#E6CA7E]/55" />
+        </div>
 
         {/* Editorial Bottom Split Title + Interactive Scene Selector */}
         <motion.div
@@ -506,7 +523,15 @@ export function GuestPortal({ onSwitchToOS }: GuestPortalProps) {
               className="py-7 lg:px-8 first:lg:pl-0 last:lg:pr-0"
             >
               <p className="font-serif text-3xl sm:text-4xl text-gold-gradient tabular-nums font-medium">
-                {idx === 0 ? state.rooms.length : pillar.metric}
+                {idx === 0 ? (
+                  <AnimatedMetric value={state.rooms.length} />
+                ) : idx === 1 ? (
+                  <AnimatedMetric value={8400} suffix=" sq. ft." />
+                ) : idx === 3 ? (
+                  <AnimatedMetric value={0} suffix="%" />
+                ) : (
+                  pillar.metric
+                )}
               </p>
               <p className="font-ceremonial text-[10px] uppercase tracking-[0.2em] text-[#F6F2EA]/65 mt-1.5">
                 {pillar.label}
@@ -620,61 +645,63 @@ export function GuestPortal({ onSwitchToOS }: GuestPortalProps) {
                       </span>
                     </div>
 
-                    {/* Interactive Architectural Suite Frame */}
-                    <div className="relative aspect-[4/3] bg-[#121215] overflow-hidden mb-5">
-                      <ImageWithFallback
-                        src={cat.images[photoIdx]}
-                        alt={`${cat.name} interior at Hotel Auresta Agartala`}
-                        className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
-                      />
-                      <div
-                        aria-hidden="true"
-                        className="pointer-events-none absolute inset-2.5 border border-[#E6CA7E]/0 group-hover:border-[#E6CA7E]/55 transition-colors duration-500"
-                      />
+                    {/* Interactive Architectural Suite Frame with 3D Specular Tilt */}
+                    <GoldTiltCard maxTilt={3.5} className="mb-5">
+                      <div className="relative aspect-[4/3] bg-[#121215] overflow-hidden shadow-[0_14px_34px_rgba(23,21,19,0.12)]">
+                        <ImageWithFallback
+                          src={cat.images[photoIdx]}
+                          alt={`${cat.name} interior at Hotel Auresta Agartala`}
+                          className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+                        />
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-2.5 border border-[#E6CA7E]/0 group-hover:border-[#E6CA7E]/55 transition-colors duration-500"
+                        />
 
-                      {/* Quick-Inspect Dossier & Side-by-Side Compare Triggers */}
-                      <div className="absolute bottom-3 left-3 flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setInspectCategory(cat)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#08080A]/85 backdrop-blur-sm border border-[#C8A24A]/45 text-[10px] uppercase tracking-[0.16em] text-[#E6CA7E] hover:bg-[#C8A24A] hover:text-[#08080A] transition-colors cursor-pointer"
-                        >
-                          <Eye className="w-3 h-3" />
-                          Tour Suite
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => toggleCompare(cat.id)}
-                          aria-pressed={compareIds.includes(cat.id)}
-                          className={`inline-flex items-center gap-1 px-2.5 py-1.5 backdrop-blur-sm border text-[10px] uppercase tracking-[0.14em] transition-colors cursor-pointer ${
-                            compareIds.includes(cat.id)
-                              ? 'bg-[#E6CA7E] border-[#E6CA7E] text-[#08080A] font-semibold'
-                              : 'bg-[#08080A]/78 border-white/20 text-[#F6F2EA]/85 hover:border-[#C8A24A] hover:text-[#E6CA7E]'
-                          }`}
-                        >
-                          <Scale className="w-3 h-3" />
-                          {compareIds.includes(cat.id) ? 'Added' : 'Compare'}
-                        </button>
-                      </div>
-
-                      <div className="absolute bottom-3 right-3 flex items-center gap-1 bg-[#08080A]/80 backdrop-blur-sm px-2 py-1 border border-white/10">
-                        {cat.images.map((_, i) => (
+                        {/* Quick-Inspect Dossier & Side-by-Side Compare Triggers */}
+                        <div className="absolute bottom-3 left-3 flex items-center gap-1.5 z-10">
                           <button
-                            key={i}
                             type="button"
-                            onClick={() => setCardPhotoIndex((prev) => ({ ...prev, [cat.id]: i }))}
-                            aria-label={`View photo ${i + 1} of ${cat.name}`}
-                            className={`px-1.5 py-0.5 text-[10px] font-mono transition-colors ${
-                              photoIdx === i
-                                ? 'text-[#E6CA7E] font-semibold'
-                                : 'text-[#F6F2EA]/55 hover:text-[#F6F2EA]'
+                            onClick={() => setInspectCategory(cat)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#08080A]/85 backdrop-blur-sm border border-[#C8A24A]/45 text-[10px] uppercase tracking-[0.16em] text-[#E6CA7E] hover:bg-[#C8A24A] hover:text-[#08080A] transition-colors cursor-pointer"
+                          >
+                            <Eye className="w-3 h-3" />
+                            Tour Suite
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => toggleCompare(cat.id)}
+                            aria-pressed={compareIds.includes(cat.id)}
+                            className={`inline-flex items-center gap-1 px-2.5 py-1.5 backdrop-blur-sm border text-[10px] uppercase tracking-[0.14em] transition-colors cursor-pointer ${
+                              compareIds.includes(cat.id)
+                                ? 'bg-[#E6CA7E] border-[#E6CA7E] text-[#08080A] font-semibold'
+                                : 'bg-[#08080A]/78 border-white/20 text-[#F6F2EA]/85 hover:border-[#C8A24A] hover:text-[#E6CA7E]'
                             }`}
                           >
-                            0{i + 1}
+                            <Scale className="w-3 h-3" />
+                            {compareIds.includes(cat.id) ? 'Added' : 'Compare'}
                           </button>
-                        ))}
+                        </div>
+
+                        <div className="absolute bottom-3 right-3 flex items-center gap-1 bg-[#08080A]/80 backdrop-blur-sm px-2 py-1 border border-white/10 z-10">
+                          {cat.images.map((_, i) => (
+                            <button
+                              key={i}
+                              type="button"
+                              onClick={() => setCardPhotoIndex((prev) => ({ ...prev, [cat.id]: i }))}
+                              aria-label={`View photo ${i + 1} of ${cat.name}`}
+                              className={`px-1.5 py-0.5 text-[10px] font-mono transition-colors ${
+                                photoIdx === i
+                                  ? 'text-[#E6CA7E] font-semibold'
+                                  : 'text-[#F6F2EA]/55 hover:text-[#F6F2EA]'
+                              }`}
+                            >
+                              0{i + 1}
+                            </button>
+                          ))}
+                        </div>
                       </div>
-                    </div>
+                    </GoldTiltCard>
 
                     <p className="text-xs text-[#656057] tabular-nums">
                       {cat.sizeSqFt} sq. ft. · {cat.view}
@@ -727,8 +754,8 @@ export function GuestPortal({ onSwitchToOS }: GuestPortalProps) {
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, amount: 0.15 }}
                 transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
-                className="bg-obsidian-ambient text-[#F6F2EA] border border-[#C8A24A]/35 grid grid-cols-1 lg:grid-cols-12 items-stretch shadow-[0_30px_80px_rgba(10,10,12,0.22)]"
               >
+                <SpotlightSurface className="bg-obsidian-ambient text-[#F6F2EA] border border-[#C8A24A]/40 brass-frame-glow grid grid-cols-1 lg:grid-cols-12 items-stretch shadow-[0_30px_80px_rgba(10,10,12,0.22)]">
                 {/* 7-col Dramatic Photography with Continuous Scroll Parallax */}
                 <div className="lg:col-span-7 relative min-h-[340px] lg:min-h-[500px] overflow-hidden group">
                   <ParallaxFrame intensity={7} className="w-full h-full min-h-[340px] lg:min-h-[500px]">
@@ -739,12 +766,13 @@ export function GuestPortal({ onSwitchToOS }: GuestPortalProps) {
                     />
                   </ParallaxFrame>
                   <div className="absolute inset-0 bg-gradient-to-t from-[#08080A]/65 via-transparent to-transparent lg:bg-gradient-to-r lg:from-transparent lg:via-transparent lg:to-[#08080A]/55 pointer-events-none" />
+                  <CornerFiligree colorClass="border-[#E6CA7E]/55" />
                   <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute inset-4 border border-[#E6CA7E]/25"
+                    className="pointer-events-none absolute inset-4 border border-[#E6CA7E]/22"
                   />
 
-                  <div className="absolute bottom-6 left-6 flex flex-wrap items-center gap-2.5">
+                  <div className="absolute bottom-6 left-6 flex flex-wrap items-center gap-2.5 z-20">
                     <button
                       type="button"
                       onClick={() => setInspectCategory(cat)}
@@ -844,17 +872,20 @@ export function GuestPortal({ onSwitchToOS }: GuestPortalProps) {
                       </p>
                     </div>
 
-                    <button
-                      type="button"
-                      disabled={availableCount === 0}
-                      onClick={() => setActiveBookingCategory(cat)}
-                      className="btn-luxury-gold inline-flex items-center gap-2.5 px-6 py-3.5 disabled:opacity-40 text-xs font-semibold uppercase tracking-[0.18em] whitespace-nowrap shadow-[0_10px_30px_rgba(200,162,74,0.25)]"
-                    >
-                      {availableCount > 0 ? 'Reserve Suite' : 'Waitlist'}
-                      <ArrowRight className="w-4 h-4" />
-                    </button>
+                    <MagneticWrap strength={5}>
+                      <button
+                        type="button"
+                        disabled={availableCount === 0}
+                        onClick={() => setActiveBookingCategory(cat)}
+                        className="btn-luxury-gold inline-flex items-center gap-2.5 px-6 py-3.5 disabled:opacity-40 text-xs font-semibold uppercase tracking-[0.18em] whitespace-nowrap shadow-[0_10px_30px_rgba(200,162,74,0.25)]"
+                      >
+                        {availableCount > 0 ? 'Reserve Suite' : 'Waitlist'}
+                        <ArrowRight className="w-4 h-4" />
+                      </button>
+                    </MagneticWrap>
                   </div>
                 </div>
+                </SpotlightSurface>
               </motion.article>
             );
           })()}

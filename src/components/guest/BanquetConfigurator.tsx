@@ -26,6 +26,12 @@ import {
   EditorialReveal,
   ParallaxFrame,
 } from './ScrollChoreography';
+import {
+  AnimatedMetric,
+  CornerFiligree,
+  MagneticWrap,
+  SpotlightSurface,
+} from './LuxuryEffects';
 
 const EVENT_TYPES: BanquetEventType[] = [
   'Royal Wedding',
@@ -37,10 +43,10 @@ const EVENT_TYPES: BanquetEventType[] = [
 const SLOTS: BanquetSlot[] = ['Morning', 'Evening', 'Full Day'];
 
 const BALLROOM_SPECS = [
-  { value: '8,400 Sq. Ft.', label: 'Column-Free Floor' },
-  { value: '26 Ft.', label: 'Coffered Crystal Ceiling' },
-  { value: '700 Guests', label: 'Grand Reception Capacity' },
-  { value: '2 Private Suites', label: 'Bridal & VIP Green Rooms' },
+  { num: 8400, suffix: ' Sq. Ft.', label: 'Column-Free Floor' },
+  { num: 26, suffix: ' Ft.', label: 'Coffered Crystal Ceiling' },
+  { num: 700, suffix: ' Guests', label: 'Grand Reception Capacity' },
+  { num: 2, suffix: ' Private Suites', label: 'Bridal & VIP Green Rooms' },
 ];
 
 export function BanquetConfigurator() {
@@ -171,7 +177,8 @@ export function BanquetConfigurator() {
         </EditorialReveal>
 
         {/* Full-Bleed Architectural Ballroom Visual with Scroll Parallax & Integrated Spec Ribbon */}
-        <EditorialReveal delay={0.08} className="relative w-full overflow-hidden border border-[#C8A24A]/25 mb-14">
+        <EditorialReveal delay={0.08} className="relative w-full overflow-hidden border border-[#C8A24A]/35 brass-frame-glow mb-14">
+          <CornerFiligree colorClass="border-[#E6CA7E]/55" />
           <ParallaxFrame intensity={8} className="aspect-[21/9] min-h-[280px] w-full">
             <ImageWithFallback
               src={HOTEL_IMAGES.banquetHall}
@@ -182,11 +189,11 @@ export function BanquetConfigurator() {
           <div className="absolute inset-0 bg-gradient-to-t from-[#08080A] via-[#08080A]/15 to-transparent pointer-events-none" />
 
           {/* Architectural Spec Ribbon */}
-          <div className="relative lg:absolute lg:bottom-0 lg:inset-x-0 bg-[#08080A]/88 backdrop-blur-md border-t border-[#C8A24A]/25 grid grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 lg:divide-x divide-white/10">
+          <div className="relative lg:absolute lg:bottom-0 lg:inset-x-0 bg-[#08080A]/88 backdrop-blur-md border-t border-[#C8A24A]/25 grid grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 lg:divide-x divide-white/10 z-20">
             {BALLROOM_SPECS.map((spec) => (
               <div key={spec.label} className="px-6 py-4">
                 <p className="font-serif text-xl sm:text-2xl text-gold-gradient tabular-nums font-medium">
-                  {spec.value}
+                  <AnimatedMetric value={spec.num} suffix={spec.suffix} />
                 </p>
                 <p className="font-ceremonial text-[10px] uppercase tracking-[0.18em] text-[#F6F2EA]/65 mt-0.5">
                   {spec.label}
@@ -405,12 +412,14 @@ export function BanquetConfigurator() {
             </div>
           </div>
 
-          {/* Right 5 cols: Sculptural Gold-Crowned Estimate Ledger */}
-          <form
-            onSubmit={handleDispatchInquiry}
-            className="lg:col-span-5 bg-[#121215]/95 border border-white/12 border-t-2 border-t-[#C8A24A] p-7 sm:p-8 space-y-6 shadow-[0_28px_70px_rgba(0,0,0,0.65)]"
-            noValidate
-          >
+          {/* Right 5 cols: Sculptural Gold-Crowned Estimate Ledger with Candlelit Spotlight */}
+          <SpotlightSurface className="lg:col-span-5 bg-[#121215]/95 border border-[#C8A24A]/30 border-t-2 border-t-[#C8A24A] brass-frame-glow shadow-[0_28px_70px_rgba(0,0,0,0.65)]">
+            <CornerFiligree colorClass="border-[#E6CA7E]/40" />
+            <form
+              onSubmit={handleDispatchInquiry}
+              className="relative z-10 p-7 sm:p-8 space-y-6"
+              noValidate
+            >
             <div className="border-b border-white/10 pb-5 flex items-end justify-between gap-4">
               <div>
                 <p className="text-[10px] uppercase tracking-[0.24em] text-[#E6CA7E]">
@@ -501,14 +510,17 @@ export function BanquetConfigurator() {
               </p>
             )}
 
-            <button
-              type="submit"
-              className="btn-luxury-gold w-full inline-flex items-center justify-center gap-2.5 py-4 text-xs font-semibold uppercase tracking-[0.2em] shadow-[0_12px_32px_rgba(200,162,74,0.25)]"
-            >
-              <MessageCircle className="w-4 h-4" />
-              Request Hold via WhatsApp
-            </button>
+            <MagneticWrap className="w-full" strength={4}>
+              <button
+                type="submit"
+                className="btn-luxury-gold w-full inline-flex items-center justify-center gap-2.5 py-4 text-xs font-semibold uppercase tracking-[0.2em] shadow-[0_12px_32px_rgba(200,162,74,0.25)]"
+              >
+                <MessageCircle className="w-4 h-4" />
+                Request Hold via WhatsApp
+              </button>
+            </MagneticWrap>
           </form>
+          </SpotlightSurface>
         </div>
       </div>
     </section>
