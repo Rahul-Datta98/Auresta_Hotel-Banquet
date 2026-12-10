@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowRight,
@@ -10,16 +10,24 @@ import {
   Phone,
   Plus,
   QrCode,
+  Search,
   ShoppingBag,
   Sparkles,
   UtensilsCrossed,
   X,
 } from 'lucide-react';
-import { CartItem, CuisineType } from '../../types/hotel';
-import { GALLERY_ITEMS, HOTEL_IMAGES, MENU_ITEMS } from '../../data/seedData';
+import { CartItem, CuisineType, MenuCategory, MenuItem } from '../../types/hotel';
+import { GALLERY_ITEMS, HOTEL_IMAGES } from '../../data/seedData';
 import { useAurestaStore } from '../../store/useAurestaStore';
+import { useSecurityStore } from '../../store/useSecurityStore';
 import { calculateFnbOrderTotals, formatINR } from '../../utils/hotelLogic';
 import { AurestaCrest, ImageWithFallback } from '../AurestaLogo';
+import {
+  BILLING_ITEM_SPRING,
+  BILLING_TAP_SPRING,
+  SpringCountBadge,
+  SpringCurrencyCounter,
+} from '../ui/SpringCurrencyCounter';
 import {
   GoogleMapsShowcase,
   OFFICIAL_DIRECTIONS_URL,
@@ -44,6 +52,56 @@ const CUISINES: ('All' | CuisineType)[] = [
   'North Indian',
   'Continental',
   'Artisanal Beverages',
+];
+
+const COURSE_CHAPTERS: {
+  id: MenuCategory;
+  roman: string;
+  heading: string;
+  subtitle: string;
+  image: string;
+  imageAlt: string;
+}[] = [
+  {
+    id: 'Starters',
+    roman: 'Chapter I',
+    heading: 'First Impressions & Charcoal Small Plates',
+    subtitle: 'Smoked river fish, clay-oven skewers, and botanical chutneys roasted over glowing sal wood.',
+    image: HOTEL_IMAGES.menuBhetki,
+    imageAlt: 'Smoked Bhetki Paturi unwrapped in banana leaf with Gondhoraj lime and brass cutlery',
+  },
+  {
+    id: 'Main Course',
+    roman: 'Chapter II',
+    heading: 'Copper Handi & Royal Mains',
+    subtitle: 'Slow-braised royal Tripuri curries, 24-hour Dal Auresta, and contemporary plated mains.',
+    image: HOTEL_IMAGES.menuHandi,
+    imageAlt: 'Hammered copper handi saffron biryani and slow-braised Kosha Mangsho',
+  },
+  {
+    id: 'Indian Breads',
+    roman: 'Chapter III',
+    heading: 'Clay-Oven Breads & Artisanal Accompaniments',
+    subtitle: 'Hand-stretched tandoori rotis, crisp saffron parathas, and roasted garlic naans brushed with cultured ghee.',
+    image: HOTEL_IMAGES.fineDining,
+    imageAlt: 'The Auresta Kitchen traditional copper handi and clay-oven bread presentation',
+  },
+  {
+    id: 'Desserts',
+    roman: 'Chapter IV',
+    heading: 'Patisserie & Heritage Sweets',
+    subtitle: 'Saffron-steeped rasmalai, terracotta-set mishti doi, and warm spiced confections.',
+    image: HOTEL_IMAGES.menuDesserts,
+    imageAlt: 'Saffron pistachio baked rasmalai and terracotta mishti doi with Damascus rose petals',
+  },
+  {
+    id: 'Beverages',
+    roman: 'Chapter V',
+    heading: 'Botanical Infusions & Lounge Elixirs',
+    subtitle: 'Single-estate Tripura teas, Gondhoraj coolers, and smoked spice artisanal mocktails.',
+    image: HOTEL_IMAGES.brassLounge,
+    imageAlt: 'The Onyx and Brass Lounge artisanal evening infusions and tea salon',
+  },
 ];
 
 const SIGNATURE_SERVICES = [
@@ -85,12 +143,35 @@ const SIGNATURE_SERVICES = [
   },
 ];
 
-export function FineDiningAndGallery({ onSwitchToOS }: { onSwitchToOS: () => void }) {
+export function FineDiningAndGallery({
+  onSwitchToOS,
+  onOpenGuestAuth,
+}: {
+  onSwitchToOS: () => void;
+  onOpenGuestAuth?: () => void;
+}) {
   const { state, fireKotOrder, openWhatsAppModal } = useAurestaStore();
+  const { openAuthorConsole } = useSecurityStore();
+  const authorTapRef = useRef<{ count: number; lastAt: number }>({ count: 0, lastAt: 0 });
+
+  const handleHiddenAuthorTap = () => {
+    const now = Date.now();
+    if (now - authorTapRef.current.lastAt > 1800) {
+      authorTapRef.current = { count: 1, lastAt: now };
+    } else {
+      authorTapRef.current = { count: authorTapRef.current.count + 1, lastAt: now };
+    }
+    if (authorTapRef.current.count >= 3) {
+      authorTapRef.current = { count: 0, lastAt: 0 };
+      openAuthorConsole();
+    }
+  };
 
   const [cuisineFilter, setCuisineFilter] = useState<'All' | CuisineType>('All');
+  const [courseFilter, setCourseFilter] = useState<'All' | MenuCategory>('All');
   const [vegOnly, setVegOnly] = useState(false);
-  const [showAllMenu, setShowAllMenu] = useState(false);
+  const [signatureOnly, setSignatureOnly] = useState(false);
+  const [menuSearch, setMenuSearch] = useState('');
   const [tastingCurated, setTastingCurated] = useState(false);
   const [qrDrawerOpen, setQrDrawerOpen] = useState(false);
   const [orderMode, setOrderMode] = useState<'room' | 'table'>('room');
@@ -109,15 +190,31 @@ export function FineDiningAndGallery({ onSwitchToOS }: { onSwitchToOS: () => voi
     [state.rooms]
   );
 
-  const filteredMenu = useMemo(
-    () =>
-      MENU_ITEMS.filter((item) => {
-        if (cuisineFilter !== 'All' && item.cuisine !== cuisineFilter) return false;
-        if (vegOnly && !item.isVeg) return false;
-        return true;
-      }),
-    [cuisineFilter, vegOnly]
-  );
+  const filteredMenu = useMemo(() => {
+    const q = menuSearch.trim().toLowerCase();
+    return state.menuItems.filter((item) => {
+      if (cuisineFilter !== 'All' && item.cuisine !== cuisineFilter) return false;
+      if (courseFilter !== 'All' && item.category !== courseFilter) return false;
+      if (vegOnly && !item.isVeg) return false;
+      if (signatureOnly && !item.signature) return false;
+      if (
+        q &&
+        !item.name.toLowerCase().includes(q) &&
+        !item.description.toLowerCase().includes(q) &&
+        !item.cuisine.toLowerCase().includes(q)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [state.menuItems, cuisineFilter, courseFilter, vegOnly, signatureOnly, menuSearch]);
+
+  const groupedChapters = useMemo(() => {
+    return COURSE_CHAPTERS.map((chapter) => ({
+      ...chapter,
+      items: filteredMenu.filter((item) => item.category === chapter.id),
+    })).filter((chapter) => chapter.items.length > 0);
+  }, [filteredMenu]);
 
   const filteredGallery = useMemo(
     () =>
@@ -153,7 +250,7 @@ export function FineDiningAndGallery({ onSwitchToOS }: { onSwitchToOS: () => voi
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [lightboxIndex, filteredGallery.length]);
 
-  const addToCart = (item: (typeof MENU_ITEMS)[number]) => {
+  const addToCart = (item: MenuItem) => {
     setDispatchedKotNumber(null);
     setCart((prev) => {
       const exists = prev.find((c) => c.menuItemId === item.id);
@@ -180,8 +277,8 @@ export function FineDiningAndGallery({ onSwitchToOS }: { onSwitchToOS: () => voi
     // Respect dietary toggle: Vegetarian Royal 3-Course vs. Signature Tripuri Royal 3-Course
     const targetIds = vegOnly ? ['m4', 'm7', 'm14'] : ['m3', 'm5', 'm14'];
     const selected = targetIds
-      .map((id) => MENU_ITEMS.find((m) => m.id === id))
-      .filter((m): m is (typeof MENU_ITEMS)[number] => Boolean(m));
+      .map((id) => state.menuItems.find((m) => m.id === id))
+      .filter((m): m is MenuItem => Boolean(m));
 
     setCart((prev) => {
       const next = [...prev];
@@ -226,35 +323,38 @@ export function FineDiningAndGallery({ onSwitchToOS }: { onSwitchToOS: () => voi
       {/* SCROLL-COUPLED IVORY HERITAGE RIBBON */}
       <KineticHeritageRibbon variant="ivory" />
 
-      {/* 03. FINE DINING — THE AURESTA KITCHEN INTERACTIVE BROADSHEET */}
-      <section id="dining" className="bg-ivory-architectural text-[#171513] py-24 lg:py-28">
+      {/* 03. FINE DINING — EDITORIAL ONLINE RESTAURANT MENU WITH CREATIVE CHAPTER HEADERS */}
+      <section
+        id="dining"
+        data-testid="online-menu-section"
+        className="bg-ivory-architectural text-[#171513] py-24 lg:py-32"
+      >
         <div className="max-w-7xl mx-auto px-6 lg:px-10">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center mb-16">
+          {/* Editorial Dining Masthead & Live Kitchen Banner */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center mb-14">
             <EditorialReveal className="lg:col-span-5 space-y-5">
               <p className="font-ceremonial text-[11px] uppercase tracking-[0.28em] text-[#9B782E]">
-                03 · The Auresta Kitchen &amp; Lounge
+                03 · The Auresta Kitchen · Online Dining Menu
               </p>
-              <h2 className="font-serif text-4xl sm:text-5xl lg:text-[54px] text-[#171513] font-medium leading-[1.02]">
-                Royal Tripuri Craft, <span className="italic font-normal text-[#8C6A23]">Served to Order</span>
+              <h2 className="font-serif text-4xl sm:text-5xl lg:text-[56px] text-[#171513] font-medium leading-[1.02] text-balance">
+                Royal Tripuri Craft,{' '}
+                <span className="italic font-normal text-[#8C6A23]">Served to Order</span>
               </h2>
               <ArchitecturalRule tone="light" />
               <p className="text-sm text-[#656057] leading-relaxed">
-                Smoked river Bhetki paturi, bamboo-shoot Mui Borok delicacies, and 24-hour Dal
-                Auresta—prepared in hammered copper and dispatched live to your table or suite.
+                Explore our live digital supper &amp; in-room dining menu—smoked river Bhetki
+                paturi, bamboo-shoot Mui Borok specialties, and 24-hour Dal Auresta sent straight to
+                our kitchen pass.
               </p>
-              <p className="font-serif italic text-lg text-[#171513]/85 pt-2">
-                &ldquo;Every spice is roasted each morning in small batches to honour Agartala&rsquo;s
-                royal table.&rdquo;
-              </p>
-              <div className="pt-2">
-                <MagneticWrap strength={5}>
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <MagneticWrap strength={4}>
                   <button
                     type="button"
                     onClick={() => setQrDrawerOpen(true)}
-                    className="btn-luxury-obsidian inline-flex items-center gap-2.5 px-6 py-4 text-xs font-semibold uppercase tracking-[0.18em] whitespace-nowrap"
+                    className="btn-luxury-obsidian glass-hover-btn inline-flex items-center gap-2.5 px-6 py-3.5 text-xs font-semibold uppercase tracking-[0.18em] whitespace-nowrap"
                   >
                     <QrCode className="w-4 h-4 text-[#E6CA7E]" />
-                    Order to Room / Pre-Order Table
+                    Open Dining Tray
                     {cartItemCount > 0 && (
                       <span className="font-mono ml-1 text-[#E6CA7E] tabular-nums">
                         ({cartItemCount})
@@ -262,236 +362,370 @@ export function FineDiningAndGallery({ onSwitchToOS }: { onSwitchToOS: () => voi
                     )}
                   </button>
                 </MagneticWrap>
+                <button
+                  type="button"
+                  onClick={curateRoyalTasting}
+                  className="glass-hover-btn inline-flex items-center gap-2 px-5 py-3.5 text-xs uppercase tracking-[0.16em] border border-[#9B782E]/50 bg-[#FAF7F1] text-[#171513] hover:bg-[#171513] hover:text-[#E6CA7E] transition-colors whitespace-nowrap font-medium"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-[#9B782E]" />
+                  {tastingCurated
+                    ? '3-Course Tasting Added'
+                    : vegOnly
+                    ? 'Curate Veg 3-Course'
+                    : 'Curate Royal 3-Course'}
+                </button>
               </div>
             </EditorialReveal>
 
-            <EditorialReveal delay={0.1} className="lg:col-span-7 relative">
-              <div className="relative aspect-[16/10] overflow-hidden bg-[#121215] shadow-[0_24px_60px_rgba(23,21,19,0.16)]">
-                <ParallaxFrame intensity={7} className="w-full h-full">
-                  <ImageWithFallback
-                    src={HOTEL_IMAGES.fineDining}
-                    alt="The Auresta Kitchen signature hammered copper handi dining service"
-                    className="w-full h-full object-cover"
-                  />
-                </ParallaxFrame>
-                <CornerFiligree colorClass="border-[#E6CA7E]/55" />
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-3.5 border border-[#E6CA7E]/25"
-                />
-                <div className="absolute bottom-4 left-4 bg-[#08080A]/85 backdrop-blur-sm px-4 py-2 border border-[#C8A24A]/35 text-[11px] uppercase tracking-[0.18em] text-[#E6CA7E] tabular-nums z-20">
-                  7:00 AM – 11:30 PM · 24/7 In-Room Dining
+            <EditorialReveal delay={0.08} className="lg:col-span-7 relative">
+              <div className="grid grid-cols-12 gap-3 items-stretch">
+                <div className="col-span-8 relative aspect-[4/3] overflow-hidden bg-[#121215] shadow-[0_22px_54px_rgba(23,21,19,0.16)]">
+                  <ParallaxFrame intensity={6} className="w-full h-full">
+                    <ImageWithFallback
+                      src={HOTEL_IMAGES.menuHandi}
+                      alt="Hammered copper handi saffron biryani and royal Kosha Mangsho at The Auresta Kitchen"
+                      className="w-full h-full object-cover"
+                    />
+                  </ParallaxFrame>
+                  <CornerFiligree colorClass="border-[#E6CA7E]/55" />
+                  <div className="absolute bottom-3.5 left-3.5 bg-[#08080A]/82 backdrop-blur-md px-3.5 py-1.5 border border-[#C8A24A]/35 text-[10px] uppercase tracking-[0.18em] text-[#E6CA7E] tabular-nums z-20">
+                    7:00 AM – 11:30 PM · 24/7 Suite Service
+                  </div>
+                </div>
+                <div className="col-span-4 flex flex-col gap-3">
+                  <div className="relative flex-1 overflow-hidden bg-[#121215] shadow-[0_14px_34px_rgba(23,21,19,0.14)]">
+                    <ImageWithFallback
+                      src={HOTEL_IMAGES.menuBhetki}
+                      alt="Smoked Bhetki Paturi unwrapped in banana leaf"
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                  <div className="relative flex-1 overflow-hidden bg-[#121215] shadow-[0_14px_34px_rgba(23,21,19,0.14)]">
+                    <ImageWithFallback
+                      src={HOTEL_IMAGES.menuDesserts}
+                      alt="Saffron pistachio baked rasmalai and terracotta mishti doi"
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
                 </div>
               </div>
             </EditorialReveal>
           </div>
 
-          {/* Printed Five-Star Interactive Supper Menu Broadsheet */}
-          <div className="bg-[#FAF7F1] border border-[#171513]/12 p-7 sm:p-10 shadow-[0_12px_40px_rgba(23,21,19,0.04)]">
-            <div className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-[#171513]/12 mb-8">
-              <div className="flex flex-wrap items-center gap-6" role="tablist" aria-label="Cuisine Filter">
-                {CUISINES.map((cuisine) => {
-                  const active = cuisineFilter === cuisine;
-                  return (
+          {/* Interactive Online Menu Navigation, Search & Course Controls */}
+          <div className="bg-[#FAF7F1]/90 backdrop-blur-md border border-[#171513]/14 shadow-[0_16px_48px_rgba(23,21,19,0.06)]">
+            <div className="p-5 sm:p-7 border-b border-[#171513]/12 space-y-5">
+              {/* Top Row: Live Search + Dietary & Signature Toggles */}
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div className="relative flex-1 max-w-md">
+                  <Search className="w-4 h-4 text-[#9B782E] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    data-testid="online-menu-search"
+                    value={menuSearch}
+                    onChange={(e) => setMenuSearch(e.target.value)}
+                    placeholder="Search dishes, Bhetki, Dal, Naan, Desserts…"
+                    className="w-full pl-10 pr-9 py-2.5 bg-white/85 border border-[#171513]/18 text-sm text-[#171513] placeholder:text-[#656057]/75 focus:outline-none focus:border-[#9B782E]"
+                  />
+                  {menuSearch && (
                     <button
-                      key={cuisine}
                       type="button"
-                      role="tab"
-                      aria-selected={active}
-                      onClick={() => setCuisineFilter(cuisine)}
-                      className={`relative pb-2 text-xs uppercase tracking-[0.15em] transition-colors whitespace-nowrap ${
-                        active
-                          ? 'text-[#171513] font-semibold'
-                          : 'text-[#656057] hover:text-[#171513]'
-                      }`}
+                      onClick={() => setMenuSearch('')}
+                      aria-label="Clear dish search"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[#656057] hover:text-[#171513]"
                     >
-                      {cuisine}
-                      {active && (
-                        <motion.span
-                          layoutId="cuisine-tab-line"
-                          className="absolute bottom-0 inset-x-0 h-[2px] bg-[#9B782E]"
-                          transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                        />
-                      )}
+                      <X className="w-3.5 h-3.5" />
                     </button>
-                  );
-                })}
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    aria-pressed={vegOnly}
+                    onClick={() => setVegOnly((v) => !v)}
+                    className={`glass-hover-btn px-3.5 py-2 text-[11px] uppercase tracking-[0.14em] border transition-colors whitespace-nowrap ${
+                      vegOnly
+                        ? 'bg-emerald-900 text-[#F6F2EA] border-emerald-900 font-semibold'
+                        : 'bg-white/75 border-[#171513]/20 text-[#171513] hover:border-emerald-800'
+                    }`}
+                  >
+                    {vegOnly ? 'Pure Veg · Active' : 'Pure Vegetarian'}
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={signatureOnly}
+                    onClick={() => setSignatureOnly((s) => !s)}
+                    className={`glass-hover-btn px-3.5 py-2 text-[11px] uppercase tracking-[0.14em] border transition-colors whitespace-nowrap ${
+                      signatureOnly
+                        ? 'bg-[#171513] text-[#E6CA7E] border-[#171513] font-semibold'
+                        : 'bg-white/75 border-[#171513]/20 text-[#171513] hover:border-[#9B782E]'
+                    }`}
+                  >
+                    {signatureOnly ? "Chef's Signatures · On" : "Chef's Signatures"}
+                  </button>
+                  <span className="text-xs font-mono text-[#656057] tabular-nums pl-1">
+                    {filteredMenu.length} dishes
+                  </span>
+                </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={curateRoyalTasting}
-                  className="inline-flex items-center gap-2 px-3.5 py-1.5 text-[11px] uppercase tracking-[0.14em] border border-[#9B782E]/50 bg-[#171513] text-[#E6CA7E] hover:bg-[#9B782E] hover:text-[#08080A] transition-colors whitespace-nowrap font-medium"
+              {/* Second Row: Course Jump Bar + Cuisine Filter */}
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pt-4 border-t border-[#171513]/10">
+                <div
+                  className="flex flex-wrap items-center gap-2"
+                  role="tablist"
+                  aria-label="Course Chapters"
                 >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  {tastingCurated
-                    ? '3-Course Tasting Added'
-                    : vegOnly
-                    ? 'Curate Veg 3-Course Tasting'
-                    : 'Curate 3-Course Royal Tasting'}
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={vegOnly}
-                  onClick={() => setVegOnly((v) => !v)}
-                  className={`px-3.5 py-1.5 text-[11px] uppercase tracking-[0.14em] border transition-colors whitespace-nowrap ${
-                    vegOnly
-                      ? 'bg-emerald-900 text-[#F6F2EA] border-emerald-900 font-semibold'
-                      : 'border-[#171513]/20 text-[#656057] hover:border-[#171513] hover:text-[#171513]'
-                  }`}
-                >
-                  {vegOnly ? 'Vegetarian Only · On' : 'Vegetarian Only'}
-                </button>
-              </div>
-            </div>
+                  {(['All', ...COURSE_CHAPTERS.map((c) => c.id)] as ('All' | MenuCategory)[]).map(
+                    (course) => {
+                      const active = courseFilter === course;
+                      return (
+                        <button
+                          key={course}
+                          type="button"
+                          role="tab"
+                          aria-selected={active}
+                          onClick={() => setCourseFilter(course)}
+                          className={`glass-hover-btn px-3.5 py-1.5 text-xs font-medium border transition-colors whitespace-nowrap ${
+                            active
+                              ? 'bg-[#171513] text-[#E6CA7E] border-[#171513]'
+                              : 'bg-white/60 border-[#171513]/15 text-[#171513]/80 hover:border-[#9B782E]'
+                          }`}
+                        >
+                          {course === 'All' ? 'All Courses' : course}
+                        </button>
+                      );
+                    }
+                  )}
+                </div>
 
-            {filteredMenu.length === 0 ? (
-              <div className="py-12 text-center text-sm text-[#656057]">
-                No dishes match this cuisine &amp; dietary filter.{' '}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCuisineFilter('All');
-                    setVegOnly(false);
-                  }}
-                  className="text-[#9B782E] underline underline-offset-4"
+                <div
+                  className="flex flex-wrap items-center gap-5"
+                  role="tablist"
+                  aria-label="Cuisine Filter"
                 >
-                  Show full tasting menu
-                </button>
-              </div>
-            ) : (
-              <>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-x-14 gap-y-7">
-                  {(showAllMenu ? filteredMenu : filteredMenu.slice(0, 6)).map((item) => {
-                    const inCart = cart.find((c) => c.menuItemId === item.id);
+                  {CUISINES.map((cuisine) => {
+                    const active = cuisineFilter === cuisine;
                     return (
-                      <motion.div
-                        key={item.id}
-                        layout
-                        className="group pb-5 border-b border-dotted border-[#171513]/20 flex items-center justify-between gap-4"
+                      <button
+                        key={cuisine}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => setCuisineFilter(cuisine)}
+                        className={`relative pb-1.5 text-[11px] uppercase tracking-[0.14em] transition-colors whitespace-nowrap ${
+                          active
+                            ? 'text-[#171513] font-semibold'
+                            : 'text-[#656057] hover:text-[#171513]'
+                        }`}
                       >
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#656057]">
-                            <span
-                              className={
-                                item.isVeg
-                                  ? 'text-emerald-800 font-medium'
-                                  : 'text-red-900 font-medium'
-                              }
-                            >
-                              {item.isVeg ? 'Veg' : 'Non-Veg'}
-                            </span>
-                            <span aria-hidden="true">·</span>
-                            <span>{item.cuisine}</span>
-                            {item.signature && (
-                              <>
-                                <span aria-hidden="true">·</span>
-                                <span className="text-[#9B782E] font-medium">Signature</span>
-                              </>
-                            )}
-                            <span aria-hidden="true">·</span>
-                            <span className="font-mono text-[10px] tabular-nums">
-                              ~{item.prepMinutes}m
-                            </span>
-                          </div>
-                          <h3 className="font-serif text-[22px] text-[#171513] mt-0.5 truncate group-hover:text-[#9B782E] transition-colors">
-                            {item.name}
-                          </h3>
-                          <p className="text-xs text-[#656057] mt-1 line-clamp-1">
-                            {item.description}
-                          </p>
-                        </div>
-
-                        <div className="flex items-center gap-4 shrink-0">
-                          <span className="font-mono text-sm font-medium text-[#171513] tabular-nums">
-                            {formatINR(item.price)}
-                          </span>
-                          {inCart ? (
-                            <div className="inline-flex items-center border border-[#171513] bg-white">
-                              <button
-                                type="button"
-                                onClick={() => updateCartQty(item.id, -1)}
-                                aria-label={`Remove one ${item.name}`}
-                                className="p-1.5 hover:bg-[#EBE4D6]"
-                              >
-                                <Minus className="w-3 h-3" />
-                              </button>
-                              <span className="px-2.5 text-xs font-mono tabular-nums">
-                                {inCart.quantity}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => updateCartQty(item.id, 1)}
-                                aria-label={`Add one ${item.name}`}
-                                className="p-1.5 hover:bg-[#EBE4D6]"
-                              >
-                                <Plus className="w-3 h-3" />
-                              </button>
-                            </div>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => addToCart(item)}
-                              className="px-3.5 py-1.5 text-[11px] uppercase tracking-[0.16em] border border-[#171513]/25 hover:bg-[#171513] hover:text-[#F6F2EA] hover:border-[#171513] transition-colors whitespace-nowrap"
-                            >
-                              Add
-                            </button>
-                          )}
-                        </div>
-                      </motion.div>
+                        {cuisine}
+                        {active && (
+                          <motion.span
+                            layoutId="cuisine-tab-line"
+                            className="absolute bottom-0 inset-x-0 h-[2px] bg-[#9B782E]"
+                            transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                          />
+                        )}
+                      </button>
                     );
                   })}
                 </div>
+              </div>
+            </div>
 
-                {filteredMenu.length > 6 && (
-                  <div className="mt-8 flex justify-center">
-                    <button
-                      type="button"
-                      onClick={() => setShowAllMenu((prev) => !prev)}
-                      className="px-6 py-2.5 border border-[#171513]/25 text-xs uppercase tracking-[0.18em] text-[#171513] hover:border-[#9B782E] hover:text-[#9B782E] transition-colors"
-                    >
-                      {showAllMenu
-                        ? 'Show Curated Highlights (6)'
-                        : `Explore Full Supper Menu (${filteredMenu.length} Dishes)`}
-                    </button>
-                  </div>
-                )}
-              </>
-            )}
-
-            {/* Smooth Live Dining Tray Strip when Dishes are Selected */}
-            <AnimatePresence>
-              {cartItemCount > 0 && (
-                <motion.div
-                  initial={{ opacity: 0, y: 12 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: 8 }}
-                  transition={{ duration: 0.25 }}
-                  className="mt-8 pt-6 border-t border-[#171513]/15 flex flex-wrap items-center justify-between gap-4 bg-[#08080A] text-[#F6F2EA] px-6 py-4"
-                >
-                  <div className="flex items-center gap-3 text-xs">
-                    <ShoppingBag className="w-4 h-4 text-[#E6CA7E]" />
-                    <span className="tabular-nums">
-                      <strong className="font-mono text-[#E6CA7E]">{cartItemCount}</strong>{' '}
-                      dish{cartItemCount > 1 ? 'es' : ''} in dining tray ·{' '}
-                      <strong className="font-mono text-[#F6F2EA]">
-                        {formatINR(cartTotals.total)}
-                      </strong>{' '}
-                      <span className="text-[#F6F2EA]/50">(incl. 5% GST)</span>
-                    </span>
-                  </div>
+            {/* Course-by-Course Illustrated Online Menu Chapters */}
+            <div className="p-6 sm:p-10 space-y-14">
+              {groupedChapters.length === 0 ? (
+                <div className="py-14 text-center space-y-3">
+                  <p className="font-serif text-2xl text-[#171513]">
+                    No dishes match your active filters
+                  </p>
+                  <p className="text-xs text-[#656057]">
+                    Clear search terms or broaden your cuisine and dietary selection.
+                  </p>
                   <button
                     type="button"
-                    onClick={() => setQrDrawerOpen(true)}
-                    className="btn-luxury-gold inline-flex items-center gap-2 px-5 py-2.5 text-[11px] font-semibold uppercase tracking-[0.18em] whitespace-nowrap"
+                    onClick={() => {
+                      setCuisineFilter('All');
+                      setCourseFilter('All');
+                      setVegOnly(false);
+                      setSignatureOnly(false);
+                      setMenuSearch('');
+                    }}
+                    className="glass-hover-btn px-5 py-2.5 bg-[#171513] text-[#E6CA7E] text-xs uppercase tracking-[0.16em]"
                   >
-                    Review &amp; Send to Kitchen
-                    <ArrowRight className="w-3.5 h-3.5" />
+                    Reset Full Dining Menu
                   </button>
-                </motion.div>
+                </div>
+              ) : (
+                groupedChapters.map((chapter) => (
+                  <div key={chapter.id} data-testid={`menu-chapter-${chapter.id}`}>
+                    {/* Creative Architectural Chapter Header with Bespoke Culinary Thumbnail */}
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center pb-6 mb-7 border-b border-[#171513]/15">
+                      <div className="md:col-span-3">
+                        <div className="relative aspect-[16/10] overflow-hidden bg-[#121215] border border-[#171513]/15">
+                          <ImageWithFallback
+                            src={chapter.image}
+                            alt={chapter.imageAlt}
+                            className="w-full h-full object-cover"
+                          />
+                          <div className="absolute inset-0 bg-gradient-to-t from-[#08080A]/65 via-transparent to-transparent pointer-events-none" />
+                          <span className="absolute bottom-2 left-2.5 font-ceremonial text-[10px] uppercase tracking-[0.22em] text-[#E6CA7E]">
+                            {chapter.roman}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="md:col-span-9 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+                        <div className="space-y-1.5">
+                          <p className="font-ceremonial text-[10px] uppercase tracking-[0.26em] text-[#9B782E]">
+                            {chapter.roman} · {chapter.id}
+                          </p>
+                          <h3 className="font-serif text-3xl sm:text-4xl text-[#171513] font-medium leading-tight">
+                            {chapter.heading}
+                          </h3>
+                          <p className="text-xs sm:text-sm text-[#656057] max-w-2xl leading-relaxed">
+                            {chapter.subtitle}
+                          </p>
+                        </div>
+                        <span className="font-mono text-xs text-[#656057] tabular-nums whitespace-nowrap shrink-0">
+                          {chapter.items.length} {chapter.items.length === 1 ? 'Course' : 'Selections'}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Dish Plates Grid with Glass-on-Hover Surfaces */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                      {chapter.items.map((item) => {
+                        const inCart = cart.find((c) => c.menuItemId === item.id);
+                        return (
+                          <motion.article
+                            key={item.id}
+                            layout
+                            className="glass-hover-light group bg-white/65 border border-[#171513]/10 p-5 flex flex-col justify-between gap-4"
+                          >
+                            <div>
+                              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#656057]">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span
+                                    className={
+                                      item.isVeg
+                                        ? 'text-emerald-800 font-semibold'
+                                        : 'text-red-900 font-semibold'
+                                    }
+                                  >
+                                    {item.isVeg ? 'Veg' : 'Non-Veg'}
+                                  </span>
+                                  <span aria-hidden="true">·</span>
+                                  <span>{item.cuisine}</span>
+                                  {item.signature && (
+                                    <>
+                                      <span aria-hidden="true">·</span>
+                                      <span className="text-[#9B782E] font-semibold">
+                                        Chef&rsquo;s Signature
+                                      </span>
+                                    </>
+                                  )}
+                                </div>
+                                <span className="font-mono text-[10px] text-[#656057] tabular-nums">
+                                  ~{item.prepMinutes} mins
+                                </span>
+                              </div>
+
+                              <div className="flex items-baseline justify-between gap-3 mt-2">
+                                <h4 className="font-serif text-[23px] text-[#171513] leading-snug group-hover:text-[#9B782E] transition-colors">
+                                  {item.name}
+                                </h4>
+                                <span className="font-mono text-base font-semibold text-[#171513] tabular-nums shrink-0">
+                                  {formatINR(item.price)}
+                                </span>
+                              </div>
+
+                              <p className="text-xs text-[#656057] mt-1.5 leading-relaxed">
+                                {item.description}
+                              </p>
+                            </div>
+
+                            <div className="flex items-center justify-between pt-3 border-t border-dotted border-[#171513]/15">
+                              <span className="text-[11px] text-[#656057]/80">
+                                Live Kitchen KDS · Made fresh
+                              </span>
+
+                              {inCart ? (
+                                <div className="inline-flex items-center border border-[#171513] bg-[#FAF7F1]">
+                                  <button
+                                    type="button"
+                                    onClick={() => updateCartQty(item.id, -1)}
+                                    aria-label={`Remove one ${item.name}`}
+                                    className="px-2.5 py-1.5 hover:bg-[#EBE4D6] transition-colors"
+                                  >
+                                    <Minus className="w-3 h-3" />
+                                  </button>
+                                  <span className="px-3 text-xs font-mono font-semibold tabular-nums">
+                                    {inCart.quantity}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => updateCartQty(item.id, 1)}
+                                    aria-label={`Add one ${item.name}`}
+                                    className="px-2.5 py-1.5 hover:bg-[#EBE4D6] transition-colors"
+                                  >
+                                    <Plus className="w-3 h-3" />
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => addToCart(item)}
+                                  className="glass-hover-btn inline-flex items-center gap-1.5 px-4 py-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] bg-[#FAF7F1] border border-[#171513]/25 text-[#171513] hover:bg-[#171513] hover:text-[#E6CA7E] hover:border-[#171513]"
+                                >
+                                  <Plus className="w-3 h-3" />
+                                  Add to Tray
+                                </button>
+                              )}
+                            </div>
+                          </motion.article>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))
               )}
-            </AnimatePresence>
+
+              {/* Smooth Frosted Glass Live Dining Tray Strip when Dishes are Selected */}
+              <AnimatePresence>
+                {cartItemCount > 0 && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: 8 }}
+                    transition={{ duration: 0.22 }}
+                    className="sticky bottom-4 z-30 glass-hover-panel bg-[#0A0A0D]/92 backdrop-blur-xl text-[#F6F2EA] border border-[#C8A24A]/45 px-6 py-4 flex flex-wrap items-center justify-between gap-4 shadow-[0_24px_60px_rgba(0,0,0,0.5)]"
+                  >
+                    <div className="flex items-center gap-3 text-xs">
+                      <ShoppingBag className="w-4 h-4 text-[#E6CA7E]" />
+                      <span className="tabular-nums">
+                        <strong className="font-mono text-[#E6CA7E]">{cartItemCount}</strong>{' '}
+                        dish{cartItemCount > 1 ? 'es' : ''} in dining tray ·{' '}
+                        <strong className="font-mono text-[#F6F2EA]">
+                          {formatINR(cartTotals.total)}
+                        </strong>{' '}
+                        <span className="text-[#F6F2EA]/55">(incl. 5% GST)</span>
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setQrDrawerOpen(true)}
+                      className="btn-luxury-gold inline-flex items-center gap-2 px-5 py-2.5 text-[11px] font-semibold uppercase tracking-[0.18em] whitespace-nowrap"
+                    >
+                      Review &amp; Dispatch to Kitchen
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
           </div>
         </div>
       </section>
@@ -763,7 +997,18 @@ export function FineDiningAndGallery({ onSwitchToOS }: { onSwitchToOS: () => voi
           </div>
 
           <div className="pt-8 sm:pr-40 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#F6F2EA]/45">
-            <p>© 2026 Hotel Auresta &amp; Banquet Hall, Agartala · GSTIN 16AABCA9421K1Z8</p>
+            <p className="select-none">
+              © 2026 Hotel Auresta &amp; Banquet Hall, Agartala · GSTIN 16AABCA9421K1Z8 ·{' '}
+              <button
+                type="button"
+                data-testid="hidden-footer-author-trigger"
+                onClick={handleHiddenAuthorTap}
+                className="text-[#F6F2EA]/30 hover:text-[#F6F2EA]/55 transition-colors cursor-default"
+                aria-label="Author"
+              >
+                Author
+              </button>
+            </p>
             <div className="flex items-center gap-6">
               <a href="#suites" className="hover:text-[#E6CA7E] transition-colors">
                 Suites
@@ -774,6 +1019,16 @@ export function FineDiningAndGallery({ onSwitchToOS }: { onSwitchToOS: () => voi
               <a href="#dining" className="hover:text-[#E6CA7E] transition-colors">
                 Dining
               </a>
+              {onOpenGuestAuth && (
+                <button
+                  type="button"
+                  data-testid="footer-guest-signin-btn"
+                  onClick={onOpenGuestAuth}
+                  className="hover:text-[#E6CA7E] transition-colors"
+                >
+                  Guest Sign-In
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onSwitchToOS}
@@ -883,38 +1138,47 @@ export function FineDiningAndGallery({ onSwitchToOS }: { onSwitchToOS: () => voi
                 </div>
               ) : (
                 <div className="space-y-3">
-                  {cart.map((item) => (
-                    <div
-                      key={item.menuItemId}
-                      className="flex items-center justify-between gap-3 py-2.5 border-b border-[#171513]/10"
-                    >
-                      <div className="min-w-0">
-                        <p className="text-sm font-medium truncate">{item.name}</p>
-                        <p className="text-xs text-[#656057] tabular-nums">
-                          {formatINR(item.price)} × {item.quantity}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => updateCartQty(item.menuItemId, -1)}
-                          aria-label={`Decrease ${item.name}`}
-                          className="p-1 border border-[#171513]/20 bg-white"
-                        >
-                          <Minus className="w-3 h-3" />
-                        </button>
-                        <span className="font-mono text-xs tabular-nums">{item.quantity}</span>
-                        <button
-                          type="button"
-                          onClick={() => updateCartQty(item.menuItemId, 1)}
-                          aria-label={`Increase ${item.name}`}
-                          className="p-1 border border-[#171513]/20 bg-white"
-                        >
-                          <Plus className="w-3 h-3" />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
+                  <AnimatePresence initial={false}>
+                    {cart.map((item) => (
+                      <motion.div
+                        key={item.menuItemId}
+                        layout
+                        initial={{ opacity: 0, x: -12, scale: 0.97 }}
+                        animate={{ opacity: 1, x: 0, scale: 1 }}
+                        exit={{ opacity: 0, x: 16, scale: 0.95 }}
+                        transition={BILLING_ITEM_SPRING}
+                        className="flex items-center justify-between gap-3 py-2.5 border-b border-[#171513]/10"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium truncate">{item.name}</p>
+                          <p className="text-xs text-[#656057] tabular-nums">
+                            {formatINR(item.price)} × {item.quantity}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <motion.button
+                            type="button"
+                            whileTap={BILLING_TAP_SPRING}
+                            onClick={() => updateCartQty(item.menuItemId, -1)}
+                            aria-label={`Decrease ${item.name}`}
+                            className="p-1 border border-[#171513]/20 bg-white"
+                          >
+                            <Minus className="w-3 h-3" />
+                          </motion.button>
+                          <SpringCountBadge count={item.quantity} className="font-mono text-xs" />
+                          <motion.button
+                            type="button"
+                            whileTap={BILLING_TAP_SPRING}
+                            onClick={() => updateCartQty(item.menuItemId, 1)}
+                            aria-label={`Increase ${item.name}`}
+                            className="p-1 border border-[#171513]/20 bg-white"
+                          >
+                            <Plus className="w-3 h-3" />
+                          </motion.button>
+                        </div>
+                      </motion.div>
+                    ))}
+                  </AnimatePresence>
 
                   <div>
                     <label htmlFor="qr-kitchen-note" className="block text-xs text-[#656057] mb-1">
@@ -933,15 +1197,31 @@ export function FineDiningAndGallery({ onSwitchToOS }: { onSwitchToOS: () => voi
                   <div className="bg-[#EBE4D6] p-4 space-y-1.5 text-sm">
                     <div className="flex justify-between text-[#656057]">
                       <span>Subtotal</span>
-                      <span className="tabular-nums">{formatINR(cartTotals.subtotal)}</span>
+                      <SpringCurrencyCounter
+                        value={cartTotals.subtotal}
+                        className="font-mono"
+                        highlightOnIncrease="text-[#8E6A1F]"
+                        highlightOnDecrease="text-emerald-700"
+                      />
                     </div>
                     <div className="flex justify-between text-xs text-[#656057]">
                       <span>F&amp;B GST (5%)</span>
-                      <span className="tabular-nums">{formatINR(cartTotals.gstAmount)}</span>
+                      <SpringCurrencyCounter
+                        value={cartTotals.gstAmount}
+                        className="font-mono"
+                        highlightOnIncrease="text-[#8E6A1F]"
+                        highlightOnDecrease="text-emerald-700"
+                      />
                     </div>
-                    <div className="flex justify-between font-semibold pt-2 border-t border-[#171513]/15">
+                    <div className="flex justify-between items-baseline font-semibold pt-2 border-t border-[#171513]/15">
                       <span>Total</span>
-                      <span className="font-mono tabular-nums">{formatINR(cartTotals.total)}</span>
+                      <SpringCurrencyCounter
+                        value={cartTotals.total}
+                        showDelta
+                        className="font-mono"
+                        highlightOnIncrease="text-[#8E6A1F]"
+                        highlightOnDecrease="text-emerald-700"
+                      />
                     </div>
                   </div>
                 </div>

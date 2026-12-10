@@ -1,0 +1,667 @@
+import React, { useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  Archive,
+  CheckCircle2,
+  ClipboardCheck,
+  Plus,
+  Sparkles,
+  Wrench,
+} from 'lucide-react';
+import {
+  HousekeepingRecord,
+  MaintenanceCategory,
+  MaintenanceStatus,
+  MaintenanceTicket,
+} from '../../types/hotel';
+import { HOUSEKEEPING_ATTENDANTS } from '../../data/seedData';
+import { useAurestaStore } from '../../store/useAurestaStore';
+import { formatINR } from '../../utils/hotelLogic';
+
+const CLEAN_STATES: HousekeepingRecord['cleanState'][] = [
+  'Inspected',
+  'Clean',
+  'In Progress',
+  'Dirty',
+  'OOO',
+];
+
+const MAINT_CATEGORIES: MaintenanceCategory[] = [
+  'HVAC / AC',
+  'Plumbing',
+  'Electrical',
+  'Furniture',
+  'IT & Wi-Fi',
+];
+
+export function HousekeepingModule() {
+  const {
+    state,
+    updateHousekeepingRecord,
+    createMaintenanceTicket,
+    updateMaintenanceTicketStatus,
+    addLostFoundItem,
+    updateLostFoundStatus,
+  } = useAurestaStore();
+
+  const [tab, setTab] = useState<'turnover' | 'maintenance' | 'lostfound'>('turnover');
+  const [cleanFilter, setCleanFilter] = useState<'all' | HousekeepingRecord['cleanState']>('all');
+
+  // New Maintenance Work Order form
+  const [mtRoom, setMtRoom] = useState('104');
+  const [mtCategory, setMtCategory] = useState<MaintenanceCategory>('HVAC / AC');
+  const [mtPriority, setMtPriority] = useState<MaintenanceTicket['priority']>('Medium');
+  const [mtDesc, setMtDesc] = useState('');
+  const [mtAssignee, setMtAssignee] = useState('Tapas Paul (Chief Eng.)');
+  const [mtCost, setMtCost] = useState('1500');
+  const [mtBlockRoom, setMtBlockRoom] = useState(false);
+
+  // New Lost & Found form
+  const [lfItem, setLfItem] = useState('');
+  const [lfLocation, setLfLocation] = useState('Room 201');
+  const [lfFoundBy, setLfFoundBy] = useState(HOUSEKEEPING_ATTENDANTS[0]);
+  const [lfGuest, setLfGuest] = useState('');
+  const [lfRemarks, setLfRemarks] = useState('');
+
+  const summary = useMemo(() => {
+    const inspected = state.housekeeping.filter((h) => h.cleanState === 'Inspected').length;
+    const dirty = state.housekeeping.filter(
+      (h) => h.cleanState === 'Dirty' || h.cleanState === 'In Progress'
+    ).length;
+    const ooo = state.housekeeping.filter((h) => h.cleanState === 'OOO').length;
+    const openTickets = state.maintenanceTickets.filter((t) => t.status !== 'Resolved').length;
+    const storedLf = state.lostAndFound.filter((l) => l.status === 'Stored').length;
+    return { inspected, dirty, ooo, openTickets, storedLf };
+  }, [state.housekeeping, state.maintenanceTickets, state.lostAndFound]);
+
+  const filteredHk = useMemo(
+    () =>
+      cleanFilter === 'all'
+        ? state.housekeeping
+        : state.housekeeping.filter((h) => h.cleanState === cleanFilter),
+    [state.housekeeping, cleanFilter]
+  );
+
+  const handleCreateTicket = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!mtDesc.trim()) return;
+    createMaintenanceTicket({
+      roomOrArea: mtRoom,
+      category: mtCategory,
+      priority: mtPriority,
+      description: mtDesc,
+      assignedTo: mtAssignee,
+      estimatedCost: Math.max(0, Number(mtCost) || 0),
+      blockRoom: mtBlockRoom,
+    });
+    setMtDesc('');
+    setMtCost('1500');
+    setMtBlockRoom(false);
+  };
+
+  const handleCreateLostFound = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!lfItem.trim() || !lfLocation.trim()) return;
+    addLostFoundItem({
+      itemName: lfItem.trim(),
+      foundLocation: lfLocation.trim(),
+      foundBy: lfFoundBy,
+      foundDate: state.businessDate,
+      guestName: lfGuest.trim() || undefined,
+      remarks: lfRemarks.trim() || 'Stored in Housekeeping Vault',
+    });
+    setLfItem('');
+    setLfGuest('');
+    setLfRemarks('');
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Header & Sub-Tabs */}
+      <div className="flex flex-wrap items-end justify-between gap-4 pb-5 border-b border-[#C8A24A]/20">
+        <div>
+          <p className="text-[11px] uppercase tracking-[0.22em] text-[#C8A24A]">
+            FX Housekeeping &amp; Engineering · Live Room Readiness
+          </p>
+          <h2 className="font-serif text-3xl text-[#F8F5F0] mt-1">
+            Housekeeping Turnover, MEP Work Orders &amp; Lost &amp; Found
+          </h2>
+        </div>
+
+        <div className="flex items-center gap-2 bg-[#141416] p-1 border border-[#C8A24A]/25">
+          <button
+            type="button"
+            onClick={() => setTab('turnover')}
+            className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-medium whitespace-nowrap ${
+              tab === 'turnover'
+                ? 'bg-[#C8A24A] text-[#0A0A0B] font-semibold'
+                : 'text-[#F8F5F0]/75 hover:text-white'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            Turnover Board ({summary.dirty} Pending)
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('maintenance')}
+            className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-medium whitespace-nowrap ${
+              tab === 'maintenance'
+                ? 'bg-[#C8A24A] text-[#0A0A0B] font-semibold'
+                : 'text-[#F8F5F0]/75 hover:text-white'
+            }`}
+          >
+            <Wrench className="w-3.5 h-3.5" />
+            Engineering ({summary.openTickets} Open)
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('lostfound')}
+            className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-medium whitespace-nowrap ${
+              tab === 'lostfound'
+                ? 'bg-[#C8A24A] text-[#0A0A0B] font-semibold'
+                : 'text-[#F8F5F0]/75 hover:text-white'
+            }`}
+          >
+            <Archive className="w-3.5 h-3.5" />
+            Lost &amp; Found ({summary.storedLf})
+          </button>
+        </div>
+      </div>
+
+      {/* KPI Summary Bar */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <div className="bg-[#141416] border border-emerald-500/25 p-4">
+          <p className="text-[10px] uppercase tracking-[0.2em] text-emerald-400">Inspected Ready</p>
+          <p className="font-serif text-3xl text-[#F8F5F0] mt-1 tabular-nums">{summary.inspected}</p>
+        </div>
+        <div className="bg-[#141416] border border-amber-500/25 p-4">
+          <p className="text-[10px] uppercase tracking-[0.2em] text-amber-400">Dirty / In Progress</p>
+          <p className="font-serif text-3xl text-[#F8F5F0] mt-1 tabular-nums">{summary.dirty}</p>
+        </div>
+        <div className="bg-[#141416] border border-red-500/25 p-4">
+          <p className="text-[10px] uppercase tracking-[0.2em] text-red-400">Out of Order (OOO)</p>
+          <p className="font-serif text-3xl text-[#F8F5F0] mt-1 tabular-nums">{summary.ooo}</p>
+        </div>
+        <div className="bg-[#141416] border border-[#C8A24A]/25 p-4">
+          <p className="text-[10px] uppercase tracking-[0.2em] text-[#E6CA7E]">Open MEP Tickets</p>
+          <p className="font-serif text-3xl text-[#F8F5F0] mt-1 tabular-nums">
+            {summary.openTickets}
+          </p>
+        </div>
+      </div>
+
+      {/* TAB 1: ROOM TURNOVER BOARD */}
+      {tab === 'turnover' && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setCleanFilter('all')}
+              className={`px-3 py-1.5 text-xs border ${
+                cleanFilter === 'all'
+                  ? 'bg-[#C8A24A] text-[#0A0A0B] border-[#C8A24A] font-semibold'
+                  : 'bg-[#141416] text-[#F8F5F0]/75 border-white/15'
+              }`}
+            >
+              All Suites ({state.housekeeping.length})
+            </button>
+            {CLEAN_STATES.map((st) => (
+              <button
+                key={st}
+                type="button"
+                onClick={() => setCleanFilter(st)}
+                className={`px-3 py-1.5 text-xs border ${
+                  cleanFilter === st
+                    ? 'bg-[#C8A24A] text-[#0A0A0B] border-[#C8A24A] font-semibold'
+                    : 'bg-[#141416] text-[#F8F5F0]/75 border-white/15'
+                }`}
+              >
+                {st} ({state.housekeeping.filter((h) => h.cleanState === st).length})
+              </button>
+            ))}
+          </div>
+
+          <div className="overflow-x-auto bg-[#141416] border border-[#C8A24A]/20">
+            <table className="w-full text-xs text-left">
+              <thead>
+                <tr className="border-b border-[#C8A24A]/20 bg-[#0A0A0B] text-[#F8F5F0]/60 uppercase tracking-wider">
+                  <th className="p-3.5">Room &amp; PMS Status</th>
+                  <th className="p-3.5">Attendant</th>
+                  <th className="p-3.5">Priority</th>
+                  <th className="p-3.5">HK Status</th>
+                  <th className="p-3.5">Room Inspection Checklist</th>
+                  <th className="p-3.5 text-right">Quick Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/10">
+                {filteredHk.map((hk) => {
+                  const room = state.rooms.find((r) => r.number === hk.roomNumber);
+                  const cat = state.roomCategories.find((c) => c.id === room?.categoryId);
+                  return (
+                    <tr key={hk.roomNumber} className="hover:bg-white/[0.02]">
+                      <td className="p-3.5">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-sm font-semibold text-[#F8F5F0]">
+                            {hk.roomNumber}
+                          </span>
+                          <span className="text-[10px] uppercase px-1.5 py-0.5 bg-[#0A0A0B] border border-white/15 text-[#E6CA7E]">
+                            {room?.status.replace('_', ' ')}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-[#F8F5F0]/50 mt-0.5">
+                          {cat?.name}
+                          {room?.currentGuest ? ` · ${room.currentGuest.guestName}` : ''}
+                        </p>
+                      </td>
+
+                      <td className="p-3.5">
+                        <select
+                          aria-label={`Attendant for room ${hk.roomNumber}`}
+                          value={hk.attendant}
+                          onChange={(e) =>
+                            updateHousekeepingRecord(hk.roomNumber, { attendant: e.target.value })
+                          }
+                          className="px-2.5 py-1.5 bg-[#0A0A0B] border border-white/15 text-[#F8F5F0]"
+                        >
+                          {HOUSEKEEPING_ATTENDANTS.map((att) => (
+                            <option key={att} value={att}>
+                              {att}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+
+                      <td className="p-3.5">
+                        <select
+                          aria-label={`Priority for room ${hk.roomNumber}`}
+                          value={hk.priority}
+                          onChange={(e) =>
+                            updateHousekeepingRecord(hk.roomNumber, {
+                              priority: e.target.value as HousekeepingRecord['priority'],
+                            })
+                          }
+                          className={`px-2 py-1.5 bg-[#0A0A0B] border text-xs ${
+                            hk.priority === 'Urgent'
+                              ? 'border-red-500/45 text-red-300'
+                              : hk.priority === 'High VIP'
+                                ? 'border-[#C8A24A]/50 text-[#E6CA7E]'
+                                : 'border-white/15 text-[#F8F5F0]/75'
+                          }`}
+                        >
+                          <option value="Normal">Normal</option>
+                          <option value="High VIP">High VIP</option>
+                          <option value="Urgent">Urgent</option>
+                        </select>
+                      </td>
+
+                      <td className="p-3.5">
+                        <select
+                          aria-label={`Clean state for room ${hk.roomNumber}`}
+                          value={hk.cleanState}
+                          onChange={(e) =>
+                            updateHousekeepingRecord(hk.roomNumber, {
+                              cleanState: e.target.value as HousekeepingRecord['cleanState'],
+                            })
+                          }
+                          className="px-2.5 py-1.5 bg-[#0A0A0B] border border-[#C8A24A]/30 text-[#F8F5F0]"
+                        >
+                          {CLEAN_STATES.map((st) => (
+                            <option key={st} value={st}>
+                              {st}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+
+                      <td className="p-3.5">
+                        <div className="flex flex-wrap gap-3 text-[11px]">
+                          <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={hk.linenChanged}
+                              onChange={(e) =>
+                                updateHousekeepingRecord(hk.roomNumber, {
+                                  linenChanged: e.target.checked,
+                                })
+                              }
+                              className="accent-[#C8A24A]"
+                            />
+                            Linen
+                          </label>
+                          <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={hk.minibarChecked}
+                              onChange={(e) =>
+                                updateHousekeepingRecord(hk.roomNumber, {
+                                  minibarChecked: e.target.checked,
+                                })
+                              }
+                              className="accent-[#C8A24A]"
+                            />
+                            Minibar
+                          </label>
+                          <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={hk.amenitiesRestocked}
+                              onChange={(e) =>
+                                updateHousekeepingRecord(hk.roomNumber, {
+                                  amenitiesRestocked: e.target.checked,
+                                })
+                              }
+                              className="accent-[#C8A24A]"
+                            />
+                            Amenities
+                          </label>
+                        </div>
+                      </td>
+
+                      <td className="p-3.5 text-right">
+                        {hk.cleanState !== 'Inspected' ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateHousekeepingRecord(hk.roomNumber, {
+                                cleanState: 'Inspected',
+                                linenChanged: true,
+                                minibarChecked: true,
+                                amenitiesRestocked: true,
+                              })
+                            }
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-700 hover:bg-emerald-600 text-white text-[11px] font-semibold uppercase tracking-wider"
+                          >
+                            <ClipboardCheck className="w-3.5 h-3.5" />
+                            Inspect &amp; Release
+                          </button>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-emerald-400 text-[11px]">
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            {hk.lastCleanedAt}
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: ENGINEERING & MAINTENANCE WORK ORDERS */}
+      {tab === 'maintenance' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <form
+            onSubmit={handleCreateTicket}
+            className="lg:col-span-4 bg-[#141416] border border-[#C8A24A]/25 p-5 space-y-4 text-xs"
+          >
+            <p className="text-[11px] uppercase tracking-[0.2em] text-[#C8A24A] flex items-center gap-2">
+              <Plus className="w-3.5 h-3.5" />
+              Log Engineering Work Order
+            </p>
+            <div className="space-y-3">
+              <div>
+                <label className="block text-[#F8F5F0]/65 mb-1">Room Number or Property Area</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. 104, 303, Grand Banquet Hall"
+                  value={mtRoom}
+                  onChange={(e) => setMtRoom(e.target.value)}
+                  className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-[#F8F5F0]/65 mb-1">Category</label>
+                  <select
+                    value={mtCategory}
+                    onChange={(e) => setMtCategory(e.target.value as MaintenanceCategory)}
+                    className="w-full px-2.5 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                  >
+                    {MAINT_CATEGORIES.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[#F8F5F0]/65 mb-1">Priority</label>
+                  <select
+                    value={mtPriority}
+                    onChange={(e) =>
+                      setMtPriority(e.target.value as MaintenanceTicket['priority'])
+                    }
+                    className="w-full px-2.5 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                  >
+                    <option value="Low">Low</option>
+                    <option value="Medium">Medium</option>
+                    <option value="Critical">Critical</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="block text-[#F8F5F0]/65 mb-1">Fault Description *</label>
+                <textarea
+                  rows={3}
+                  required
+                  placeholder="Describe the repair or calibration required..."
+                  value={mtDesc}
+                  onChange={(e) => setMtDesc(e.target.value)}
+                  className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-[#F8F5F0]/65 mb-1">Assign Technician</label>
+                  <input
+                    type="text"
+                    value={mtAssignee}
+                    onChange={(e) => setMtAssignee(e.target.value)}
+                    className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[#F8F5F0]/65 mb-1">Est. Spares Cost ₹</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={mtCost}
+                    onChange={(e) => setMtCost(e.target.value)}
+                    className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0] font-mono"
+                  />
+                </div>
+              </div>
+              <label className="flex items-center gap-2 text-[#F8F5F0]/80 cursor-pointer pt-1">
+                <input
+                  type="checkbox"
+                  checked={mtBlockRoom}
+                  onChange={(e) => setMtBlockRoom(e.target.checked)}
+                  className="accent-[#C8A24A]"
+                />
+                Block room as Out-of-Order (Maintenance) on PMS Rack
+              </label>
+            </div>
+            <button
+              type="submit"
+              className="w-full py-3 bg-[#C8A24A] text-[#0A0A0B] font-semibold uppercase tracking-[0.14em] hover:bg-[#E6CA7E]"
+            >
+              Create Work Order
+            </button>
+          </form>
+
+          <div className="lg:col-span-8 space-y-3">
+            {state.maintenanceTickets.map((ticket) => (
+              <div
+                key={ticket.id}
+                className="bg-[#141416] border border-white/10 p-5 flex flex-wrap items-start justify-between gap-4"
+              >
+                <div className="space-y-1.5 max-w-xl">
+                  <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                    <span className="font-mono font-semibold text-[#C8A24A]">
+                      {ticket.ticketCode}
+                    </span>
+                    <span className="px-2 py-0.5 bg-[#0A0A0B] border border-white/15 text-[#F8F5F0]">
+                      {ticket.roomOrArea}
+                    </span>
+                    <span className="text-[#F8F5F0]/60">{ticket.category}</span>
+                    <span
+                      className={`inline-flex items-center gap-1 font-semibold ${
+                        ticket.priority === 'Critical'
+                          ? 'text-red-400'
+                          : ticket.priority === 'Medium'
+                            ? 'text-amber-300'
+                            : 'text-emerald-400'
+                      }`}
+                    >
+                      {ticket.priority === 'Critical' && <AlertTriangle className="w-3 h-3" />}
+                      {ticket.priority}
+                    </span>
+                  </div>
+                  <p className="text-sm text-[#F8F5F0]">{ticket.description}</p>
+                  <p className="text-xs text-[#F8F5F0]/55">
+                    Assigned: {ticket.assignedTo} · Est. {formatINR(ticket.estimatedCost)} ·{' '}
+                    {ticket.createdAt}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  {(['Open', 'In Progress', 'Resolved'] as MaintenanceStatus[]).map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => updateMaintenanceTicketStatus(ticket.id, st)}
+                      className={`px-3 py-1.5 text-[11px] border transition-colors ${
+                        ticket.status === st
+                          ? st === 'Resolved'
+                            ? 'bg-emerald-700 border-emerald-500 text-white font-semibold'
+                            : 'bg-[#C8A24A] border-[#C8A24A] text-[#0A0A0B] font-semibold'
+                          : 'bg-[#0A0A0B] border-white/15 text-[#F8F5F0]/70 hover:border-[#C8A24A]/50'
+                      }`}
+                    >
+                      {st}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: LOST & FOUND REGISTER */}
+      {tab === 'lostfound' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <form
+            onSubmit={handleCreateLostFound}
+            className="lg:col-span-4 bg-[#141416] border border-[#C8A24A]/25 p-5 space-y-3.5 text-xs"
+          >
+            <p className="text-[11px] uppercase tracking-[0.2em] text-[#C8A24A]">
+              Log Lost &amp; Found Article
+            </p>
+            <div>
+              <label className="block text-[#F8F5F0]/65 mb-1">Item Description *</label>
+              <input
+                type="text"
+                required
+                placeholder="e.g. Titanium Watch, Passport Holder..."
+                value={lfItem}
+                onChange={(e) => setLfItem(e.target.value)}
+                className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+              />
+            </div>
+            <div>
+              <label className="block text-[#F8F5F0]/65 mb-1">Found Location *</label>
+              <input
+                type="text"
+                required
+                value={lfLocation}
+                onChange={(e) => setLfLocation(e.target.value)}
+                className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+              />
+            </div>
+            <div>
+              <label className="block text-[#F8F5F0]/65 mb-1">Found By Staff</label>
+              <select
+                value={lfFoundBy}
+                onChange={(e) => setLfFoundBy(e.target.value)}
+                className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+              >
+                {HOUSEKEEPING_ATTENDANTS.map((att) => (
+                  <option key={att} value={att}>
+                    {att}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-[#F8F5F0]/65 mb-1">Suspected Guest Name (Optional)</label>
+              <input
+                type="text"
+                placeholder="Guest name if identified"
+                value={lfGuest}
+                onChange={(e) => setLfGuest(e.target.value)}
+                className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+              />
+            </div>
+            <div>
+              <label className="block text-[#F8F5F0]/65 mb-1">Safe / Vault Storage Remarks</label>
+              <input
+                type="text"
+                placeholder="e.g. Front Office Safe Locker #3"
+                value={lfRemarks}
+                onChange={(e) => setLfRemarks(e.target.value)}
+                className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+              />
+            </div>
+            <button
+              type="submit"
+              className="w-full py-3 bg-[#C8A24A] text-[#0A0A0B] font-semibold uppercase tracking-[0.14em] hover:bg-[#E6CA7E]"
+            >
+              Register Article
+            </button>
+          </form>
+
+          <div className="lg:col-span-8 space-y-3">
+            {state.lostAndFound.map((lf) => (
+              <div
+                key={lf.id}
+                className="bg-[#141416] border border-white/10 p-5 flex flex-wrap items-center justify-between gap-4"
+              >
+                <div className="space-y-1">
+                  <p className="text-sm font-medium text-[#F8F5F0]">{lf.itemName}</p>
+                  <p className="text-xs text-[#F8F5F0]/60">
+                    Found at <span className="text-[#E6CA7E]">{lf.foundLocation}</span> by{' '}
+                    {lf.foundBy} on {lf.foundDate}
+                  </p>
+                  {lf.remarks && <p className="text-xs text-[#F8F5F0]/45">{lf.remarks}</p>}
+                </div>
+                <div className="flex items-center gap-2">
+                  {(['Stored', 'Claimed', 'Disposed'] as const).map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => updateLostFoundStatus(lf.id, st)}
+                      className={`px-3 py-1.5 text-[11px] border ${
+                        lf.status === st
+                          ? st === 'Claimed'
+                            ? 'bg-emerald-700 border-emerald-500 text-white font-semibold'
+                            : 'bg-[#C8A24A] border-[#C8A24A] text-[#0A0A0B] font-semibold'
+                          : 'bg-[#0A0A0B] border-white/15 text-[#F8F5F0]/70'
+                      }`}
+                    >
+                      {st}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

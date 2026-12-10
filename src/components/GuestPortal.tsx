@@ -9,11 +9,13 @@ import {
   Pause,
   Play,
   Scale,
+  UserCheck,
   X,
 } from 'lucide-react';
 import { RoomCategory, RoomCategoryId } from '../types/hotel';
-import { HOTEL_IMAGES, ROOM_CATEGORIES } from '../data/seedData';
+import { HOTEL_IMAGES } from '../data/seedData';
 import { useAurestaStore } from '../store/useAurestaStore';
+import { useSecurityStore } from '../store/useSecurityStore';
 import {
   calculateNights,
   formatINR,
@@ -24,6 +26,7 @@ import { AurestaCrest, ImageWithFallback } from './AurestaLogo';
 import { BookingDrawer } from './guest/BookingDrawer';
 import { BanquetConfigurator } from './guest/BanquetConfigurator';
 import { FineDiningAndGallery } from './guest/FineDiningAndGallery';
+import { GuestAuthModal } from './guest/GuestAuthModal';
 import { SuiteInspectModal } from './guest/SuiteInspectModal';
 import { SuiteCompareModal } from './guest/SuiteCompareModal';
 import {
@@ -110,6 +113,8 @@ const SUITE_TABS: { id: SuiteExperienceTab; label: string }[] = [
 
 export function GuestPortal({ onSwitchToOS }: GuestPortalProps) {
   const { state, openWhatsAppModal } = useAurestaStore();
+  const { guestSession } = useSecurityStore();
+  const [guestAuthOpen, setGuestAuthOpen] = useState(false);
 
   // Interactive Hero Cinema Scene state + Auto-Advance Reel + Scroll Parallax
   const [heroSceneIdx, setHeroSceneIdx] = useState(0);
@@ -158,9 +163,9 @@ export function GuestPortal({ onSwitchToOS }: GuestPortalProps) {
   const comparedCategories = useMemo(
     () =>
       compareIds
-        .map((id) => ROOM_CATEGORIES.find((c) => c.id === id))
+        .map((id) => state.roomCategories.find((c) => c.id === id))
         .filter((c): c is RoomCategory => Boolean(c)),
-    [compareIds]
+    [compareIds, state.roomCategories]
   );
 
   const activeScene = HERO_SCENES[heroSceneIdx];
@@ -169,8 +174,8 @@ export function GuestPortal({ onSwitchToOS }: GuestPortalProps) {
   const visibleCategories = useMemo(() => {
     let list =
       categoryFilter === 'all'
-        ? ROOM_CATEGORIES
-        : ROOM_CATEGORIES.filter((c) => c.id === categoryFilter);
+        ? state.roomCategories
+        : state.roomCategories.filter((c) => c.id === categoryFilter);
 
     if (suiteTab === 'under-5000') {
       list = list.filter((c) => c.tariff < 5000);
@@ -178,7 +183,7 @@ export function GuestPortal({ onSwitchToOS }: GuestPortalProps) {
       list = list.filter((c) => c.id === 'auresta-club' || c.id === 'royal-maharaja');
     }
     return list;
-  }, [categoryFilter, suiteTab]);
+  }, [categoryFilter, suiteTab, state.roomCategories]);
 
   const showFullSpreadLayout = categoryFilter === 'all' && suiteTab === 'all';
 
@@ -492,7 +497,7 @@ export function GuestPortal({ onSwitchToOS }: GuestPortalProps) {
                 className="w-full bg-[#0B0B0D] text-sm text-[#F6F2EA] focus:outline-none cursor-pointer"
               >
                 <option value="all">All Suites ({totalAvailableRooms} Available)</option>
-                {ROOM_CATEGORIES.map((cat) => (
+                {state.roomCategories.map((cat) => (
                   <option key={cat.id} value={cat.id}>
                     {cat.name} ({getAvailableCountByCategory(state.rooms, cat.id)} Left)
                   </option>
@@ -556,8 +561,8 @@ export function GuestPortal({ onSwitchToOS }: GuestPortalProps) {
               </div>
 
             {/* Interactive Animated Suite Filter Tabs */}
-            <div className="flex flex-wrap items-center gap-6">
-              <div className="flex items-center gap-5" role="tablist" aria-label="Filter Suites">
+            <div className="flex flex-wrap items-center gap-4 sm:gap-6">
+              <div className="flex flex-wrap items-center gap-x-4 sm:gap-x-5 gap-y-2" role="tablist" aria-label="Filter Suites">
                 {SUITE_TABS.map((tab) => {
                   const active = suiteTab === tab.id && categoryFilter === 'all';
                   return (
@@ -899,7 +904,10 @@ export function GuestPortal({ onSwitchToOS }: GuestPortalProps) {
       <BanquetConfigurator />
 
       {/* D. FINE DINING, BRASS LOUNGE, GALLERY & LOCATION FOOTER */}
-      <FineDiningAndGallery onSwitchToOS={onSwitchToOS} />
+      <FineDiningAndGallery
+        onSwitchToOS={onSwitchToOS}
+        onOpenGuestAuth={() => setGuestAuthOpen(true)}
+      />
 
       {/* INTERACTIVE SUITE DOSSIER MODAL */}
       <SuiteInspectModal
@@ -938,7 +946,7 @@ export function GuestPortal({ onSwitchToOS }: GuestPortalProps) {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 24 }}
             transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-            className="fixed bottom-5 left-5 z-40 max-w-[calc(100vw-160px)] bg-[#08080A]/95 backdrop-blur-xl border border-[#C8A24A]/55 px-4 py-3 shadow-[0_18px_45px_rgba(0,0,0,0.65)] flex flex-wrap items-center gap-3 text-[#F6F2EA]"
+            className="fixed bottom-20 left-5 z-40 max-w-[calc(100vw-40px)] bg-[#08080A]/95 backdrop-blur-xl border border-[#C8A24A]/55 px-4 py-3 shadow-[0_18px_45px_rgba(0,0,0,0.65)] flex flex-wrap items-center gap-3 text-[#F6F2EA]"
           >
             <div className="flex items-center gap-2 text-xs">
               <Scale className="w-4 h-4 text-[#E6CA7E] shrink-0" />
@@ -977,25 +985,41 @@ export function GuestPortal({ onSwitchToOS }: GuestPortalProps) {
         onSwitchToOS={onSwitchToOS}
       />
 
-      {/* COMPACT FLOATING WHATSAPP CONCIERGE BUTTON */}
-      <button
-        type="button"
-        onClick={() =>
-          openWhatsAppModal({
-            title: '24/7 WhatsApp Concierge',
-            recipientName: 'Hotel Auresta Front Desk',
-            recipientPhone: state.whatsappConfig.receptionPhone,
-            triggerType: 'Direct Concierge Chat',
-            message:
-              'Namaste Hotel Auresta Agartala, I am visiting your website and would like instant assistance with a booking.',
-          })
-        }
-        aria-label="Open WhatsApp Concierge"
-        className="group fixed bottom-5 right-5 z-40 inline-flex items-center gap-2.5 px-4 py-3 bg-[#08080A]/95 backdrop-blur-md text-[#F6F2EA] border border-[#C8A24A]/55 shadow-[0_14px_35px_rgba(0,0,0,0.5)] hover:bg-[#C8A24A] hover:text-[#08080A] transition-colors text-[11px] font-semibold uppercase tracking-[0.18em]"
-      >
-        <MessageCircle className="w-4 h-4 text-[#E6CA7E] group-hover:text-[#08080A] transition-colors" />
-        <span className="hidden sm:inline">Concierge</span>
-      </button>
+      {/* GUEST PORTAL AUTHENTICATION & MY STAY DOSSIER MODAL */}
+      <GuestAuthModal open={guestAuthOpen} onClose={() => setGuestAuthOpen(false)} />
+
+      {/* COMPACT FLOATING CONCIERGE & GUEST SIGN-IN DOCK */}
+      <div className="fixed bottom-5 left-5 z-40 flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() =>
+            openWhatsAppModal({
+              title: '24/7 WhatsApp Concierge',
+              recipientName: 'Hotel Auresta Front Desk',
+              recipientPhone: state.whatsappConfig.receptionPhone,
+              triggerType: 'Direct Concierge Chat',
+              message:
+                'Namaste Hotel Auresta Agartala, I am visiting your website and would like instant assistance with a booking.',
+            })
+          }
+          aria-label="Open WhatsApp Concierge"
+          className="glass-hover-btn group inline-flex items-center gap-2 px-3.5 py-3 bg-[#08080A]/92 backdrop-blur-md text-[#F6F2EA] border border-[#C8A24A]/55 shadow-[0_14px_35px_rgba(0,0,0,0.5)] hover:bg-[#C8A24A] hover:text-[#08080A] transition-colors text-[11px] font-semibold uppercase tracking-[0.16em]"
+        >
+          <MessageCircle className="w-4 h-4 text-[#E6CA7E] group-hover:text-[#08080A] transition-colors" />
+          <span className="hidden sm:inline">Concierge</span>
+        </button>
+
+        <button
+          type="button"
+          data-testid="guest-portal-signin-btn"
+          onClick={() => setGuestAuthOpen(true)}
+          aria-label="Open Guest Sign-In and My Stay"
+          className="glass-hover-btn inline-flex items-center gap-2 px-3.5 py-3 bg-[#08080A]/92 backdrop-blur-md text-[#E6CA7E] border border-white/20 hover:border-[#C8A24A] shadow-[0_14px_35px_rgba(0,0,0,0.5)] transition-colors text-[11px] font-semibold uppercase tracking-[0.16em]"
+        >
+          <UserCheck className="w-4 h-4 text-[#E6CA7E]" />
+          <span>{guestSession ? `Room ${guestSession.roomNumber || 'VIP'}` : 'My Stay'}</span>
+        </button>
+      </div>
     </main>
   );
 }

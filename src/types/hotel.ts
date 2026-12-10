@@ -1,10 +1,47 @@
 export type AppMode = 'guest' | 'os';
 
-export type OSModule = 'dashboard' | 'rooms' | 'pos' | 'banquet' | 'whatsapp';
+export type OSModule =
+  | 'dashboard'
+  | 'rooms'
+  | 'housekeeping'
+  | 'pos'
+  | 'channels'
+  | 'inventory'
+  | 'banquet'
+  | 'crm'
+  | 'finance'
+  | 'whatsapp'
+  | 'settings';
+
+export type StaffRole =
+  | 'GM / Owner'
+  | 'Front Office'
+  | 'POS Captain'
+  | 'Housekeeping'
+  | 'Night Auditor';
 
 export type RoomCategoryId = 'deluxe-king' | 'executive-twin' | 'auresta-club' | 'royal-maharaja';
 
 export type RoomStatus = 'vacant_clean' | 'occupied' | 'reserved' | 'housekeeping' | 'maintenance';
+
+export type BookingSource =
+  | 'Direct Walk-In'
+  | 'Hotel Website'
+  | 'MakeMyTrip'
+  | 'Booking.com'
+  | 'Goibibo'
+  | 'Agoda'
+  | 'Expedia'
+  | 'Corporate'
+  | 'Travel Agent';
+
+export type MealPlan = 'EP' | 'CP' | 'MAP' | 'AP';
+
+export type IdProofType = 'Aadhaar Card' | 'Passport' | 'Driving License' | 'Voter ID' | 'PAN Card';
+
+export type GuestVipTier = 'Standard' | 'Silver' | 'Gold' | 'Platinum VIP';
+
+export type Salutation = 'Mr.' | 'Ms.' | 'Mrs.' | 'Dr.' | 'Prof.';
 
 export interface RoomCategory {
   id: RoomCategoryId;
@@ -26,9 +63,9 @@ export interface FolioCharge {
   id: string;
   date: string;
   description: string;
-  category: 'room' | 'fnb' | 'addon' | 'service';
-  amount: number; // pre-tax base
-  gstRate: number; // percentage e.g. 5, 12, 18
+  category: 'room' | 'fnb' | 'addon' | 'service' | 'discount';
+  amount: number; // pre-tax base (can be negative for allowance/discount)
+  gstRate: number; // percentage e.g. 0, 5, 12, 18
   gstAmount: number;
   total: number;
   kotId?: string;
@@ -36,9 +73,18 @@ export interface FolioCharge {
 
 export interface RoomBookingGuest {
   bookingId: string;
+  salutation?: Salutation;
   guestName: string;
   phone: string;
   email: string;
+  nationality?: string;
+  idProofType?: IdProofType;
+  idProofNumber?: string;
+  bookingSource?: BookingSource;
+  mealPlan?: MealPlan;
+  companyName?: string;
+  companyGstin?: string;
+  vipTier?: GuestVipTier;
   checkIn: string;
   checkOut: string;
   adults: number;
@@ -92,11 +138,21 @@ export interface CartItem {
 }
 
 export type KOTStatus = 'new' | 'preparing' | 'ready' | 'served';
-export type PaymentMethod = 'UPI' | 'Card' | 'Cash' | 'Split' | 'Room Folio';
+export type PaymentMethod =
+  | 'UPI'
+  | 'Card'
+  | 'Cash'
+  | 'Split'
+  | 'Room Folio'
+  | 'Bank Transfer'
+  | 'Corporate Credit';
+export type PosOutlet = 'The Auresta Kitchen' | 'The Onyx & Brass Lounge' | 'In-Room Dining';
 
 export interface KOTTicket {
   id: string;
   kotNumber: string;
+  outlet?: PosOutlet;
+  captain?: string;
   targetType: 'table' | 'room';
   targetId: string; // e.g. 'T3' or '201'
   targetLabel: string; // e.g. 'Table T3' or 'Room 201 · Dr. Debbarma'
@@ -105,6 +161,8 @@ export interface KOTTicket {
   status: KOTStatus;
   createdAt: number; // epoch ms
   subtotal: number;
+  discountPct?: number;
+  discountAmount?: number;
   gstAmount: number;
   total: number;
   settled: boolean;
@@ -155,14 +213,198 @@ export interface BanquetEvent {
   notes?: string;
 }
 
+export type InventoryDepartment = 'Kitchen' | 'Bar' | 'Housekeeping' | 'Engineering' | 'Banquet';
+
 export interface InventoryItem {
   id: string;
+  sku: string;
   name: string;
-  department: 'Kitchen' | 'Bar' | 'Housekeeping';
+  department: InventoryDepartment;
   stock: number;
   unit: string;
+  unitCost: number;
   reorderLevel: number;
+  vendorId?: string;
   lastUpdated: string;
+}
+
+export interface HousekeepingRecord {
+  roomNumber: string;
+  attendant: string;
+  priority: 'Normal' | 'High VIP' | 'Urgent';
+  cleanState: 'Inspected' | 'Clean' | 'Dirty' | 'In Progress' | 'OOO';
+  linenChanged: boolean;
+  minibarChecked: boolean;
+  amenitiesRestocked: boolean;
+  lastCleanedAt: string;
+  notes?: string;
+}
+
+export type MaintenanceCategory = 'HVAC / AC' | 'Plumbing' | 'Electrical' | 'Furniture' | 'IT & Wi-Fi';
+export type MaintenanceStatus = 'Open' | 'In Progress' | 'Resolved';
+
+export interface MaintenanceTicket {
+  id: string;
+  ticketCode: string;
+  roomOrArea: string;
+  category: MaintenanceCategory;
+  priority: 'Low' | 'Medium' | 'Critical';
+  description: string;
+  assignedTo: string;
+  status: MaintenanceStatus;
+  createdAt: string;
+  estimatedCost: number;
+}
+
+export interface LostFoundItem {
+  id: string;
+  itemName: string;
+  foundLocation: string;
+  foundBy: string;
+  foundDate: string;
+  guestName?: string;
+  status: 'Stored' | 'Claimed' | 'Disposed';
+  remarks?: string;
+}
+
+export interface OtaChannel {
+  id: string;
+  name: string;
+  code: string;
+  bookingSource: BookingSource;
+  commissionPct: number;
+  active: boolean;
+  stopSell: boolean;
+  rateParityMarkupPct: number;
+  bookingsThisMonth: number;
+  revenueThisMonth: number;
+  lastSyncedAt: string;
+}
+
+export interface RatePlanConfig {
+  categoryId: RoomCategoryId;
+  rackRate: number;
+  weekendSurgePct: number;
+  corporateDiscountPct: number;
+  cpSupplement: number; // Breakfast per night
+  mapSupplement: number; // Breakfast + Dinner per night
+  apSupplement: number; // All Meals per night
+}
+
+export interface Vendor {
+  id: string;
+  name: string;
+  category: InventoryDepartment;
+  contactPerson: string;
+  phone: string;
+  email: string;
+  gstin: string;
+  city: string;
+  creditDays: number;
+  rating: number;
+}
+
+export type PurchaseOrderStatus = 'Draft' | 'Approved' | 'Received (GRN)';
+
+export interface PurchaseOrderItem {
+  inventoryItemId: string;
+  itemName: string;
+  quantity: number;
+  unit: string;
+  unitCost: number;
+  total: number;
+}
+
+export interface PurchaseOrder {
+  id: string;
+  poNumber: string;
+  vendorId: string;
+  vendorName: string;
+  department: InventoryDepartment;
+  createdAt: string;
+  expectedDate: string;
+  items: PurchaseOrderItem[];
+  subtotal: number;
+  gstAmount: number;
+  grandTotal: number;
+  status: PurchaseOrderStatus;
+  grnNumber?: string;
+  receivedAt?: string;
+}
+
+export interface GuestProfile {
+  id: string;
+  salutation: Salutation;
+  fullName: string;
+  phone: string;
+  email: string;
+  nationality: string;
+  idProofType: IdProofType;
+  idProofNumber: string;
+  vipTier: GuestVipTier;
+  companyName?: string;
+  companyGstin?: string;
+  totalStays: number;
+  lifetimeSpend: number;
+  lastVisit: string;
+  preferences: string;
+}
+
+export interface CorporateAccount {
+  id: string;
+  companyName: string;
+  accountType: 'Corporate' | 'Travel Agent' | 'Government / PSU';
+  contactPerson: string;
+  phone: string;
+  email: string;
+  gstin: string;
+  negotiatedDiscountPct: number;
+  creditLimit: number;
+  outstandingBalance: number;
+  status: 'Active' | 'On Hold';
+}
+
+export type LedgerEntryType = 'Income' | 'Expense';
+
+export interface LedgerEntry {
+  id: string;
+  voucherNo: string;
+  date: string;
+  type: LedgerEntryType;
+  category:
+    | 'Room Revenue'
+    | 'F&B POS'
+    | 'Banquet'
+    | 'Procurement / AP'
+    | 'Payroll'
+    | 'Utilities'
+    | 'Maintenance'
+    | 'Marketing / OTA';
+  description: string;
+  paymentMode: PaymentMethod;
+  baseAmount: number;
+  gstRate: number;
+  gstAmount: number;
+  totalAmount: number;
+  referenceId?: string;
+}
+
+export interface NightAuditSnapshot {
+  id: string;
+  businessDate: string;
+  executedAt: string;
+  executedBy: string;
+  occupiedRooms: number;
+  totalRooms: number;
+  occupancyPct: number;
+  adr: number;
+  revpar: number;
+  roomTariffPosted: number;
+  fnbRevenue: number;
+  banquetRevenue: number;
+  totalRevenue: number;
+  totalGstCollected: number;
+  notes: string;
 }
 
 export interface WhatsAppTriggerConfig {
@@ -185,7 +427,18 @@ export interface WhatsAppDispatchLog {
 export interface LiveEvent {
   id: string;
   timestamp: string;
-  module: 'Booking' | 'Front Desk' | 'POS / KDS' | 'Banquet' | 'WhatsApp' | 'Sync';
+  module:
+    | 'Booking'
+    | 'Front Desk'
+    | 'Housekeeping'
+    | 'POS / KDS'
+    | 'Channels'
+    | 'Procurement'
+    | 'Banquet'
+    | 'CRM'
+    | 'Night Audit'
+    | 'WhatsApp'
+    | 'Sync';
   title: string;
   detail: string;
   amount?: number;
@@ -198,15 +451,123 @@ export interface SettledOrderRecord {
   amount: number;
   paymentMethod: PaymentMethod;
   postedToRoom?: string;
+  outlet?: PosOutlet;
+}
+
+export interface PropertyConfig {
+  propertyId: string;
+  hotelName: string;
+  brandSubtitle: string;
+  legalName: string;
+  address: string;
+  city: string;
+  state: string;
+  stateCode: string; // 2-digit Indian GST State Code e.g. '16' for Tripura
+  pinCode: string;
+  phone: string;
+  email: string;
+  gstin: string;
+  fssaiNo: string;
+  invoicePrefix: string;
+  sacRoom: string;
+  sacRestaurant: string;
+  sacBanquet: string;
+  roomGstThreshold: number; // default 7500 INR
+  fnbGstRate: number; // default 5%
+  checkInTime: string;
+  checkOutTime: string;
+  bankName: string;
+  bankAccountNo: string;
+  bankIfsc: string;
+  upiId: string;
+  licenseEdition: string;
+}
+
+export interface StaffMember {
+  id: string;
+  fullName: string;
+  email: string;
+  role: StaffRole;
+  department: string;
+  active: boolean;
+  lastActiveAt: string;
+}
+
+export interface SplitPaymentEntry {
+  method: PaymentMethod;
+  amount: number;
+  reference?: string;
+  corporateAccountId?: string;
+}
+
+export interface IssuedTaxInvoice {
+  id: string;
+  invoiceNo: string;
+  issuedAt: string;
+  businessDate: string;
+  roomNumber: string;
+  bookingId: string;
+  guestName: string;
+  guestPhone: string;
+  companyName?: string;
+  companyGstin?: string;
+  isInterState: boolean;
+  taxableAmount: number;
+  cgst: number;
+  sgst: number;
+  igst: number;
+  totalGst: number;
+  grandTotal: number;
+  advancePaid: number;
+  netSettled: number;
+  payments: SplitPaymentEntry[];
+  amountInWords: string;
+  issuedBy: string;
+}
+
+export interface CashierShiftRecord {
+  id: string;
+  businessDate: string;
+  shiftName: 'Morning Shift' | 'Evening Shift' | 'Night Shift';
+  cashierName: string;
+  closedAt: string;
+  expectedCash: number;
+  countedCash: number;
+  cashVariance: number;
+  upiTotal: number;
+  cardTotal: number;
+  bankTransferTotal: number;
+  corporateCreditTotal: number;
+  grandCollection: number;
+  notes: string;
 }
 
 export interface AurestaState {
+  propertyConfig: PropertyConfig;
+  roomCategories: RoomCategory[];
+  staffMembers: StaffMember[];
+  activeOperatorId: string;
+  businessDate: string; // YYYY-MM-DD (rolled forward by Night Audit)
   rooms: Room[];
+  housekeeping: HousekeepingRecord[];
+  maintenanceTickets: MaintenanceTicket[];
+  lostAndFound: LostFoundItem[];
+  menuItems: MenuItem[];
   tables: DiningTable[];
   kots: KOTTicket[];
   settledOrders: SettledOrderRecord[];
+  channels: OtaChannel[];
+  ratePlans: RatePlanConfig[];
   banquetEvents: BanquetEvent[];
   inventory: InventoryItem[];
+  vendors: Vendor[];
+  purchaseOrders: PurchaseOrder[];
+  guestProfiles: GuestProfile[];
+  corporateAccounts: CorporateAccount[];
+  ledgerEntries: LedgerEntry[];
+  nightAudits: NightAuditSnapshot[];
+  issuedInvoices: IssuedTaxInvoice[];
+  cashierShifts: CashierShiftRecord[];
   liveEvents: LiveEvent[];
   whatsappConfig: {
     ownerPhone: string;
@@ -216,5 +577,6 @@ export interface AurestaState {
   };
   bookingSequence: number;
   kotSequence: number;
+  invoiceSequence: number;
   lastSyncedAt: string;
 }

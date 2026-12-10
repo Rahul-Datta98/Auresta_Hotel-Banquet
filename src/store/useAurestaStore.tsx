@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { onAuthStateChanged, User } from 'firebase/auth';
 import {
   AurestaState,
   BanquetEvent,
@@ -6,32 +7,97 @@ import {
   BanquetLayoutId,
   BanquetSlot,
   BookingAddon,
+  BookingSource,
   CartItem,
+  CashierShiftRecord,
   CateringTierId,
+  CorporateAccount,
   DecorTierId,
   FolioCharge,
+  GuestProfile,
+  GuestVipTier,
+  HousekeepingRecord,
+  IdProofType,
+  InventoryDepartment,
+  InventoryItem,
+  IssuedTaxInvoice,
   KOTStatus,
   KOTTicket,
+  LedgerEntry,
+  LedgerEntryType,
   LiveEvent,
+  LostFoundItem,
+  MaintenanceCategory,
+  MaintenanceStatus,
+  MaintenanceTicket,
+  MealPlan,
+  MenuItem,
+  NightAuditSnapshot,
   PaymentMethod,
+  PosOutlet,
+  PropertyConfig,
+  PurchaseOrder,
+  PurchaseOrderStatus,
+  RatePlanConfig,
   RoomCategoryId,
   RoomStatus,
+  Salutation,
+  SplitPaymentEntry,
+  StaffMember,
+  Vendor,
   WhatsAppDispatchLog,
 } from '../types/hotel';
-import { createInitialAurestaState, ROOM_CATEGORIES } from '../data/seedData';
 import {
+  createBlankClientHotelState,
+  createInitialAurestaState,
+  HOUSEKEEPING_ATTENDANTS,
+} from '../data/seedData';
+import {
+  advanceBusinessDate,
   BOOKING_ADDONS,
+  calculateAdrAndRevpar,
   calculateBanquetEstimate,
+  calculateDashboardKpis,
   calculateFnbOrderTotals,
+  calculateGstSplitByState,
   calculateNights,
+  calculateRateWithMealPlan,
   calculateRoomBookingTotals,
+  calculateRoomFolioSummary,
+  computeCashierShiftSummary,
+  formatTaxInvoiceNumber,
   generateBookingId,
   generateKotNumber,
   getRoomGstRate,
+  numberToIndianWords,
 } from '../utils/hotelLogic';
+import {
+  auth,
+  computeStateModuleFingerprints,
+  ensureUserProfiles,
+  fetchPropertyFromCloud,
+  pushDirtyModulesToCloud,
+  pushFullStateSnapshotToCloud,
+  saveNightAuditToCloud,
+  signInStaffWithGoogle,
+  signOutStaff,
+  subscribePropertyCloudUpdates,
+} from '../lib/firebase';
+import {
+  countHotelRecords,
+  deleteLocalDbCheckpoint,
+  getLocalDbDiagnostics,
+  listLocalDbCheckpoints,
+  loadStateFromIndexedDb,
+  LocalDbCheckpoint,
+  LocalDbStats,
+  requestWindowsPersistentStorage,
+  saveLocalDbCheckpoint,
+  saveStateToIndexedDb,
+} from '../lib/localDb';
 
-const STORAGE_KEY = 'hotel_auresta_os_state_v1';
-const CHANNEL_NAME = 'hotel_auresta_os_live_sync_v1';
+const STORAGE_KEY = 'hotel_auresta_os_state_v3';
+const CHANNEL_NAME = 'hotel_auresta_os_live_sync_v3';
 
 function nowTimeLabel(): string {
   return new Date().toLocaleTimeString('en-IN', {
@@ -62,6 +128,32 @@ export interface ConfirmBookingInput {
   specialRequests?: string;
 }
 
+export interface FrontDeskReservationInput {
+  mode: 'walkin' | 'reservation';
+  roomNumber: string;
+  categoryId: RoomCategoryId;
+  bookingSource: BookingSource;
+  mealPlan: MealPlan;
+  checkIn: string;
+  checkOut: string;
+  adults: number;
+  children: number;
+  customNightlyRate?: number;
+  advancePaid: number;
+  advanceMode: PaymentMethod;
+  salutation: Salutation;
+  guestName: string;
+  phone: string;
+  email: string;
+  nationality: string;
+  idProofType: IdProofType;
+  idProofNumber: string;
+  companyName?: string;
+  companyGstin?: string;
+  vipTier: GuestVipTier;
+  specialRequests?: string;
+}
+
 export interface ConfirmedBookingResult {
   bookingId: string;
   roomNumber: string;
@@ -88,28 +180,141 @@ export interface CreateBanquetInput {
 
 interface AurestaContextValue {
   state: AurestaState;
+  activeOperator: StaffMember;
   syncStatus: 'connected' | 'syncing';
   connectedTabsHint: number;
+  cloudUser: User | null;
+  authReady: boolean;
+  cloudSyncState: 'local' | 'connecting' | 'synced' | 'error';
+  cloudError: string | null;
+  isOnline: boolean;
+  pendingCloudModules: number;
+  lastCloudLatencyMs: number | null;
+  lastCloudWriteCount: number;
+  remoteSyncBanner: string | null;
+  dismissRemoteSyncBanner: () => void;
+  // Serverless Windows Local IndexedDB Engine
+  localDbStats: LocalDbStats;
+  localCheckpoints: LocalDbCheckpoint[];
+  createLocalCheckpoint: (label?: string) => Promise<LocalDbCheckpoint | null>;
+  restoreLocalCheckpoint: (checkpointId: string) => { ok: boolean; error?: string };
+  removeLocalCheckpoint: (checkpointId: string) => Promise<void>;
+  lockPersistentStorage: () => Promise<boolean>;
+  refreshLocalDbDiagnostics: () => Promise<void>;
+  signInCloud: () => Promise<void>;
+  signOutCloud: () => Promise<void>;
+  syncNowToCloud: () => Promise<void>;
+  pullFromCloud: () => Promise<{ ok: boolean; message: string }>;
   whatsappModal: WhatsAppPreviewPayload | null;
   openWhatsAppModal: (payload: WhatsAppPreviewPayload) => void;
   closeWhatsAppModal: () => void;
   recordWhatsAppDispatch: (payload: WhatsAppPreviewPayload) => void;
+  // Commercial White-Label Property Setup, Menu/Table Master & Staff RBAC
+  updatePropertyConfig: (patch: Partial<PropertyConfig>) => void;
+  addRoomToInventory: (
+    roomNumber: string,
+    floor: number,
+    categoryId: RoomCategoryId
+  ) => { ok: boolean; error?: string };
+  removeRoomFromInventory: (roomNumber: string) => { ok: boolean; error?: string };
+  updateRoomCategoryTariff: (categoryId: RoomCategoryId, tariff: number) => void;
+  addMenuItem: (input: Omit<MenuItem, 'id'>) => { ok: boolean; error?: string };
+  updateMenuItemPrice: (itemId: string, price: number) => void;
+  removeMenuItem: (itemId: string) => void;
+  addDiningTable: (
+    tableNumber: string,
+    seats: number,
+    zone: string
+  ) => { ok: boolean; error?: string };
+  removeDiningTable: (tableId: string) => { ok: boolean; error?: string };
+  addStaffMember: (input: Omit<StaffMember, 'id' | 'lastActiveAt'>) => void;
+  toggleStaffMemberActive: (staffId: string) => void;
+  setActiveOperator: (staffId: string) => void;
+  importPropertyBackup: (rawJson: string) => { ok: boolean; error?: string };
+  initializeBlankHotel: (config: Partial<PropertyConfig>) => void;
+  // Front Office PMS
   createRoomBooking: (input: ConfirmBookingInput) => ConfirmedBookingResult | null;
+  createFrontDeskReservation: (input: FrontDeskReservationInput) => ConfirmedBookingResult | null;
   updateRoomStatus: (roomNumber: string, status: RoomStatus) => void;
   checkInRoom: (roomNumber: string) => void;
   postCustomRoomCharge: (roomNumber: string, description: string, amount: number, gstRate: number) => void;
+  recordRoomAdvance: (roomNumber: string, amount: number, paymentMode: PaymentMethod) => void;
+  transferRoom: (fromRoomNumber: string, toRoomNumber: string) => boolean;
+  extendRoomStay: (roomNumber: string, extraNights: number) => void;
+  applyRoomDiscount: (roomNumber: string, amount: number, reason: string) => void;
   checkoutRoom: (roomNumber: string, paymentMethod: PaymentMethod) => void;
+  settleRoomCheckout: (
+    roomNumber: string,
+    payments: SplitPaymentEntry[]
+  ) => IssuedTaxInvoice | null;
+  // Housekeeping & Engineering
+  updateHousekeepingRecord: (roomNumber: string, patch: Partial<HousekeepingRecord>) => void;
+  createMaintenanceTicket: (input: {
+    roomOrArea: string;
+    category: MaintenanceCategory;
+    priority: MaintenanceTicket['priority'];
+    description: string;
+    assignedTo: string;
+    estimatedCost: number;
+    blockRoom?: boolean;
+  }) => MaintenanceTicket;
+  updateMaintenanceTicketStatus: (ticketId: string, status: MaintenanceStatus) => void;
+  addLostFoundItem: (input: Omit<LostFoundItem, 'id' | 'status'>) => void;
+  updateLostFoundStatus: (itemId: string, status: LostFoundItem['status']) => void;
+  // POS & KDS
   fireKotOrder: (params: {
     targetType: 'table' | 'room';
     targetId: string;
     items: CartItem[];
     kitchenNote: string;
+    outlet?: PosOutlet;
+    captain?: string;
+    discountPct?: number;
   }) => KOTTicket;
   advanceKotStatus: (kotId: string, nextStatus: KOTStatus) => void;
   settleKotOrder: (kotId: string, paymentMethod: PaymentMethod, targetRoomNumber?: string) => void;
+  // Channel Manager & Rate Plans
+  toggleOtaChannel: (channelId: string, field: 'active' | 'stopSell') => void;
+  updateRatePlan: (categoryId: RoomCategoryId, patch: Partial<RatePlanConfig>) => void;
+  pushRatesToChannels: () => void;
+  simulateOtaBooking: (channelId: string) => ConfirmedBookingResult | null;
+  // Banquet & MICE
   createBanquetEvent: (input: CreateBanquetInput) => BanquetEvent;
-  recordBanquetPayment: (eventId: string, amount: number) => void;
+  recordBanquetPayment: (eventId: string, amount: number, paymentMode?: PaymentMethod) => void;
+  // Procurement & Inventory
   updateInventoryStock: (itemId: string, delta: number) => void;
+  addInventoryItem: (input: Omit<InventoryItem, 'id' | 'lastUpdated'>) => void;
+  addVendor: (input: Omit<Vendor, 'id'>) => void;
+  createPurchaseOrder: (input: {
+    vendorId: string;
+    inventoryItemId: string;
+    quantity: number;
+    expectedDate: string;
+  }) => PurchaseOrder | null;
+  updatePoStatus: (poId: string, status: PurchaseOrderStatus) => void;
+  receivePurchaseOrderGrn: (poId: string) => void;
+  // Guest CRM & Corporate
+  upsertGuestProfile: (input: Omit<GuestProfile, 'id'> & { id?: string }) => void;
+  addCorporateAccount: (input: Omit<CorporateAccount, 'id'>) => void;
+  // Night Audit, Cashier Shifts & Finance
+  addLedgerEntry: (input: {
+    type: LedgerEntryType;
+    category: LedgerEntry['category'];
+    description: string;
+    paymentMode: PaymentMethod;
+    baseAmount: number;
+    gstRate: number;
+    date?: string;
+    referenceId?: string;
+  }) => void;
+  closeCashierShift: (input: {
+    shiftName: CashierShiftRecord['shiftName'];
+    cashierName: string;
+    countedCash: number;
+    notes: string;
+  }) => CashierShiftRecord;
+  runNightAudit: (executedBy: string, notes: string) => NightAuditSnapshot;
+  // WhatsApp & Sync
   updateWhatsAppNumbers: (ownerPhone: string, receptionPhone: string) => void;
   toggleWhatsAppTrigger: (triggerId: AurestaState['whatsappConfig']['triggers'][number]['id']) => void;
   broadcastSyncPing: () => void;
@@ -118,15 +323,83 @@ interface AurestaContextValue {
 
 const AurestaContext = createContext<AurestaContextValue | null>(null);
 
+function mergeWithInitialState(parsed: Partial<AurestaState>): AurestaState {
+  const initial = createInitialAurestaState();
+  return {
+    ...initial,
+    ...parsed,
+    propertyConfig: parsed.propertyConfig
+      ? { ...initial.propertyConfig, ...parsed.propertyConfig }
+      : initial.propertyConfig,
+    roomCategories:
+      Array.isArray(parsed.roomCategories) && parsed.roomCategories.length > 0
+        ? parsed.roomCategories
+        : initial.roomCategories,
+    staffMembers:
+      Array.isArray(parsed.staffMembers) && parsed.staffMembers.length > 0
+        ? parsed.staffMembers
+        : initial.staffMembers,
+    activeOperatorId: parsed.activeOperatorId ?? initial.activeOperatorId,
+    businessDate: parsed.businessDate ?? initial.businessDate,
+    rooms: Array.isArray(parsed.rooms) && parsed.rooms.length > 0 ? parsed.rooms : initial.rooms,
+    housekeeping:
+      Array.isArray(parsed.housekeeping) && parsed.housekeeping.length > 0
+        ? parsed.housekeeping
+        : initial.housekeeping,
+    maintenanceTickets: Array.isArray(parsed.maintenanceTickets)
+      ? parsed.maintenanceTickets
+      : initial.maintenanceTickets,
+    lostAndFound: Array.isArray(parsed.lostAndFound) ? parsed.lostAndFound : initial.lostAndFound,
+    menuItems:
+      Array.isArray(parsed.menuItems) && parsed.menuItems.length > 0
+        ? parsed.menuItems
+        : initial.menuItems,
+    tables: Array.isArray(parsed.tables) && parsed.tables.length > 0 ? parsed.tables : initial.tables,
+    kots: Array.isArray(parsed.kots) ? parsed.kots : initial.kots,
+    settledOrders: Array.isArray(parsed.settledOrders) ? parsed.settledOrders : initial.settledOrders,
+    channels:
+      Array.isArray(parsed.channels) && parsed.channels.length > 0 ? parsed.channels : initial.channels,
+    ratePlans:
+      Array.isArray(parsed.ratePlans) && parsed.ratePlans.length > 0 ? parsed.ratePlans : initial.ratePlans,
+    banquetEvents: Array.isArray(parsed.banquetEvents) ? parsed.banquetEvents : initial.banquetEvents,
+    inventory:
+      Array.isArray(parsed.inventory) && parsed.inventory.length > 0 ? parsed.inventory : initial.inventory,
+    vendors: Array.isArray(parsed.vendors) && parsed.vendors.length > 0 ? parsed.vendors : initial.vendors,
+    purchaseOrders: Array.isArray(parsed.purchaseOrders)
+      ? parsed.purchaseOrders
+      : initial.purchaseOrders,
+    guestProfiles: Array.isArray(parsed.guestProfiles) ? parsed.guestProfiles : initial.guestProfiles,
+    corporateAccounts: Array.isArray(parsed.corporateAccounts)
+      ? parsed.corporateAccounts
+      : initial.corporateAccounts,
+    ledgerEntries: Array.isArray(parsed.ledgerEntries) ? parsed.ledgerEntries : initial.ledgerEntries,
+    nightAudits: Array.isArray(parsed.nightAudits) ? parsed.nightAudits : initial.nightAudits,
+    issuedInvoices: Array.isArray(parsed.issuedInvoices)
+      ? parsed.issuedInvoices
+      : initial.issuedInvoices,
+    cashierShifts: Array.isArray(parsed.cashierShifts)
+      ? parsed.cashierShifts
+      : initial.cashierShifts,
+    liveEvents: Array.isArray(parsed.liveEvents) ? parsed.liveEvents : initial.liveEvents,
+    whatsappConfig: parsed.whatsappConfig?.triggers
+      ? parsed.whatsappConfig
+      : initial.whatsappConfig,
+    invoiceSequence:
+      typeof parsed.invoiceSequence === 'number' && parsed.invoiceSequence >= 1
+        ? parsed.invoiceSequence
+        : initial.invoiceSequence,
+  };
+}
+
 function loadStateFromStorage(): AurestaState {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return createInitialAurestaState();
-    const parsed = JSON.parse(raw) as AurestaState;
-    if (!parsed || !Array.isArray(parsed.rooms) || parsed.rooms.length === 0) {
+    const parsed = JSON.parse(raw) as Partial<AurestaState>;
+    if (!parsed || typeof parsed !== 'object') {
       return createInitialAurestaState();
     }
-    return parsed;
+    return mergeWithInitialState(parsed);
   } catch {
     return createInitialAurestaState();
   }
@@ -137,11 +410,247 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
   const [syncStatus, setSyncStatus] = useState<'connected' | 'syncing'>('connected');
   const [connectedTabsHint, setConnectedTabsHint] = useState<number>(1);
   const [whatsappModal, setWhatsappModal] = useState<WhatsAppPreviewPayload | null>(null);
+  const [cloudUser, setCloudUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [cloudSyncState, setCloudSyncState] = useState<'local' | 'connecting' | 'synced' | 'error'>('local');
+  const [cloudError, setCloudError] = useState<string | null>(null);
+
+  const [isOnline, setIsOnline] = useState<boolean>(
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
+  const [pendingCloudModules, setPendingCloudModules] = useState<number>(0);
+  const [lastCloudLatencyMs, setLastCloudLatencyMs] = useState<number | null>(null);
+  const [lastCloudWriteCount, setLastCloudWriteCount] = useState<number>(0);
+  const [remoteSyncBanner, setRemoteSyncBanner] = useState<string | null>(null);
+  const [localCheckpoints, setLocalCheckpoints] = useState<LocalDbCheckpoint[]>([]);
+  const [localDbStats, setLocalDbStats] = useState<LocalDbStats>(() => ({
+    engine: typeof window !== 'undefined' && 'indexedDB' in window ? 'IndexedDB + Local Mirror' : 'LocalStorage Fallback',
+    dbName: 'AurestaOS_LocalServerlessDB',
+    ready: typeof window !== 'undefined' && 'indexedDB' in window,
+    persistentGranted: false,
+    estimatedUsageBytes: 0,
+    estimatedQuotaBytes: 256 * 1024 * 1024,
+    totalRecords: countHotelRecords(state),
+    lastSavedAt: state.lastSyncedAt || null,
+    checkpointCount: 0,
+  }));
 
   const channelRef = useRef<BroadcastChannel | null>(null);
   const isRemoteUpdateRef = useRef(false);
+  const cloudRevisionRef = useRef(1);
+  const cloudDebounceRef = useRef<number | null>(null);
+  const retryCountRef = useRef<number>(0);
+  const syncedFingerprintsRef = useRef<Record<string, string>>(
+    computeStateModuleFingerprints(state)
+  );
+  const dirtyModulesRef = useRef<Set<string>>(new Set());
+  const latestStateRef = useRef<AurestaState>(state);
+  latestStateRef.current = state;
 
-  // Set up BroadcastChannel & localStorage cross-tab sync
+  const showSyncBanner = (msg: string) => {
+    setRemoteSyncBanner(msg);
+    window.setTimeout(() => {
+      setRemoteSyncBanner((curr) => (curr === msg ? null : curr));
+    }, 4200);
+  };
+
+  const dismissRemoteSyncBanner = () => setRemoteSyncBanner(null);
+
+  const activeOperator = useMemo<StaffMember>(() => {
+    return (
+      state.staffMembers.find((s) => s.id === state.activeOperatorId) ??
+      state.staffMembers[0] ?? {
+        id: 'staff-gm',
+        fullName: 'General Manager',
+        email: 'gm@hotel.local',
+        role: 'GM / Owner',
+        department: 'Management',
+        active: true,
+        lastActiveAt: 'Now',
+      }
+    );
+  }, [state.staffMembers, state.activeOperatorId]);
+
+  // Serverless Local IndexedDB Hydration & Persistent Storage Lock (Runs 100% Free & Offline on Windows)
+  useEffect(() => {
+    let cancelled = false;
+    const initLocalDb = async () => {
+      try {
+        const persisted = await requestWindowsPersistentStorage();
+        const stored = await loadStateFromIndexedDb();
+        let activeState = latestStateRef.current;
+        if (!cancelled && stored) {
+          const merged = mergeWithInitialState(stored);
+          activeState = merged;
+          isRemoteUpdateRef.current = true;
+          setState(merged);
+          syncedFingerprintsRef.current = computeStateModuleFingerprints(merged);
+          try {
+            window.localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+          } catch {
+            // ignore quota
+          }
+          isRemoteUpdateRef.current = false;
+        } else if (!cancelled) {
+          await saveStateToIndexedDb(activeState);
+        }
+        const [diag, cps] = await Promise.all([
+          getLocalDbDiagnostics(activeState),
+          listLocalDbCheckpoints(),
+        ]);
+        if (!cancelled) {
+          setLocalCheckpoints(cps);
+          setLocalDbStats({ ...diag, persistentGranted: diag.persistentGranted || persisted });
+        }
+      } catch {
+        // IndexedDB fallback handled gracefully
+      }
+    };
+    void initLocalDb();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const refreshLocalDbDiagnostics = async () => {
+    const [diag, cps] = await Promise.all([
+      getLocalDbDiagnostics(latestStateRef.current),
+      listLocalDbCheckpoints(),
+    ]);
+    setLocalCheckpoints(cps);
+    setLocalDbStats(diag);
+  };
+
+  const lockPersistentStorage = async (): Promise<boolean> => {
+    const ok = await requestWindowsPersistentStorage();
+    await refreshLocalDbDiagnostics();
+    return ok;
+  };
+
+  const createLocalCheckpoint = async (label?: string): Promise<LocalDbCheckpoint | null> => {
+    const snap = latestStateRef.current;
+    const title = label?.trim() || `Manual Checkpoint · Biz ${snap.businessDate}`;
+    const saved = await saveLocalDbCheckpoint(snap, title);
+    await refreshLocalDbDiagnostics();
+    return saved;
+  };
+
+  const restoreLocalCheckpoint = (checkpointId: string): { ok: boolean; error?: string } => {
+    const found = localCheckpoints.find((c) => c.id === checkpointId);
+    if (!found) {
+      return { ok: false, error: 'Checkpoint not found in local IndexedDB.' };
+    }
+    const merged = mergeWithInitialState(found.snapshot);
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+    } catch {
+      // ignore
+    }
+    void saveStateToIndexedDb(merged);
+    setState(merged);
+    channelRef.current?.postMessage({ type: 'STATE_SYNC', payload: merged });
+    scheduleCloudPush(merged);
+    showSyncBanner(`Restored local database checkpoint: ${found.label}`);
+    return { ok: true };
+  };
+
+  const removeLocalCheckpoint = async (checkpointId: string): Promise<void> => {
+    await deleteLocalDbCheckpoint(checkpointId);
+    await refreshLocalDbDiagnostics();
+  };
+
+  // Firebase Auth Readiness Gate
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      setCloudUser(user);
+      setAuthReady(true);
+      if (!user) {
+        setCloudSyncState('local');
+        setCloudError(null);
+      }
+    });
+    return unsubscribe;
+  }, []);
+
+  // Multi-Desk Real-Time Firestore Subscription (strictly gated on authReady & verified user)
+  const cloudUid = cloudUser?.uid ?? null;
+  const cloudVerified = Boolean(cloudUser?.emailVerified);
+  const activePropertyId = state.propertyConfig.propertyId || 'default-property';
+
+  useEffect(() => {
+    if (!authReady || !cloudUid || !cloudVerified || !cloudUser) return;
+    let unsub: (() => void) | null = null;
+    let cancelled = false;
+
+    const bootstrapCloud = async () => {
+      setCloudSyncState('connecting');
+      setCloudError(null);
+      try {
+        await ensureUserProfiles(cloudUser, activePropertyId);
+        const existingRemote = await fetchPropertyFromCloud(activePropertyId);
+        if (cancelled) return;
+        if (existingRemote) {
+          isRemoteUpdateRef.current = true;
+          setState((prev) => {
+            const merged = mergeWithInitialState({ ...prev, ...existingRemote });
+            syncedFingerprintsRef.current = computeStateModuleFingerprints(merged);
+            dirtyModulesRef.current.clear();
+            setPendingCloudModules(0);
+            try {
+              window.localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+            } catch {
+              // ignore quota
+            }
+            return merged;
+          });
+          isRemoteUpdateRef.current = false;
+        } else {
+          cloudRevisionRef.current += 1;
+          const res = await pushFullStateSnapshotToCloud(
+            activePropertyId,
+            latestStateRef.current,
+            cloudRevisionRef.current
+          );
+          syncedFingerprintsRef.current = computeStateModuleFingerprints(latestStateRef.current);
+          dirtyModulesRef.current.clear();
+          setPendingCloudModules(0);
+          setLastCloudLatencyMs(res.durationMs);
+          setLastCloudWriteCount(res.writtenCount);
+        }
+
+        if (cancelled) return;
+        unsub = subscribePropertyCloudUpdates(activePropertyId, (patch, updatedByUid) => {
+          if (updatedByUid === cloudUid) return;
+          isRemoteUpdateRef.current = true;
+          setState((prev) => {
+            const merged = mergeWithInitialState({ ...prev, ...patch });
+            syncedFingerprintsRef.current = computeStateModuleFingerprints(merged);
+            try {
+              window.localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+            } catch {
+              // ignore
+            }
+            return merged;
+          });
+          isRemoteUpdateRef.current = false;
+          showSyncBanner('Live update received from another hotel desk via Firebase.');
+        });
+        setCloudSyncState('synced');
+      } catch (err) {
+        if (!cancelled) {
+          setCloudSyncState('error');
+          setCloudError(err instanceof Error ? err.message : 'Cloud sync unavailable.');
+        }
+      }
+    };
+
+    void bootstrapCloud();
+    return () => {
+      cancelled = true;
+      if (unsub) unsub();
+    };
+  }, [authReady, cloudUid, cloudVerified, cloudUser, activePropertyId]);
+
   useEffect(() => {
     if (typeof BroadcastChannel !== 'undefined') {
       const channel = new BroadcastChannel(CHANNEL_NAME);
@@ -152,7 +661,7 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
         if (!data || typeof data !== 'object') return;
         if (data.type === 'STATE_SYNC' && data.payload) {
           isRemoteUpdateRef.current = true;
-          setState(data.payload as AurestaState);
+          setState(mergeWithInitialState(data.payload as Partial<AurestaState>));
           setSyncStatus('syncing');
           window.setTimeout(() => setSyncStatus('connected'), 450);
         } else if (data.type === 'PING') {
@@ -175,7 +684,7 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
       if (e.key === STORAGE_KEY && e.newValue) {
         try {
           isRemoteUpdateRef.current = true;
-          setState(JSON.parse(e.newValue) as AurestaState);
+          setState(mergeWithInitialState(JSON.parse(e.newValue) as Partial<AurestaState>));
         } catch {
           // ignore malformed storage update
         }
@@ -185,7 +694,119 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener('storage', onStorage);
   }, []);
 
-  // Persist & broadcast state changes
+  const flushDirtyModules = async (forceFull = false) => {
+    if (!auth.currentUser?.uid || !auth.currentUser?.emailVerified) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setCloudSyncState('error');
+      setCloudError('Offline mode: changes saved locally and queued for instant Firebase sync.');
+      return;
+    }
+
+    const snapshot = latestStateRef.current;
+    const currentFingerprints = computeStateModuleFingerprints(snapshot);
+    const dirty = new Set<string>(dirtyModulesRef.current);
+
+    if (forceFull) {
+      Object.keys(currentFingerprints).forEach((k) => dirty.add(k));
+    } else {
+      for (const [key, hash] of Object.entries(currentFingerprints)) {
+        if (syncedFingerprintsRef.current[key] !== hash) {
+          dirty.add(key);
+        }
+      }
+    }
+
+    if (dirty.size === 0) {
+      setCloudSyncState('synced');
+      setPendingCloudModules(0);
+      return;
+    }
+
+    setCloudSyncState('connecting');
+    try {
+      cloudRevisionRef.current += 1;
+      const res = await pushDirtyModulesToCloud(
+        snapshot.propertyConfig.propertyId || 'default-property',
+        snapshot,
+        cloudRevisionRef.current,
+        dirty
+      );
+      syncedFingerprintsRef.current = currentFingerprints;
+      dirtyModulesRef.current.clear();
+      retryCountRef.current = 0;
+      setPendingCloudModules(0);
+      setLastCloudLatencyMs(res.durationMs);
+      setLastCloudWriteCount(res.writtenCount);
+      setCloudSyncState('synced');
+      setCloudError(null);
+      if (forceFull) {
+        showSyncBanner(`Synced ${res.writtenCount} department module(s) to Firebase in ${res.durationMs}ms.`);
+      }
+    } catch (err) {
+      setCloudSyncState('error');
+      setCloudError(err instanceof Error ? err.message : 'Failed to push update to cloud.');
+      // Exponential backoff retry up to 3 attempts for 24x7 resilience
+      if (retryCountRef.current < 3) {
+        retryCountRef.current += 1;
+        const backoffMs = retryCountRef.current === 1 ? 2500 : retryCountRef.current === 2 ? 6000 : 14000;
+        cloudDebounceRef.current = window.setTimeout(() => {
+          void flushDirtyModules(false);
+        }, backoffMs);
+      }
+    }
+  };
+
+  // Monitor browser online/offline transitions for relentless 24x7 auto-recovery
+  useEffect(() => {
+    const handleOnline = () => {
+      setIsOnline(true);
+      if (dirtyModulesRef.current.size > 0 && auth.currentUser?.emailVerified) {
+        showSyncBanner('Connection restored — flushing queued hotel updates to Firebase.');
+        void flushDirtyModules(false);
+      }
+    };
+    const handleOffline = () => {
+      setIsOnline(false);
+    };
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
+  // Warn before accidentally closing browser tab if live cloud writes are still flushing
+  useEffect(() => {
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (pendingCloudModules > 0 && auth.currentUser?.emailVerified) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [pendingCloudModules]);
+
+  const scheduleCloudPush = (nextState: AurestaState) => {
+    const currentFingerprints = computeStateModuleFingerprints(nextState);
+    for (const [key, hash] of Object.entries(currentFingerprints)) {
+      if (syncedFingerprintsRef.current[key] !== hash) {
+        dirtyModulesRef.current.add(key);
+      }
+    }
+    setPendingCloudModules(dirtyModulesRef.current.size);
+
+    if (!auth.currentUser?.uid || !auth.currentUser?.emailVerified) return;
+    if (cloudDebounceRef.current) {
+      window.clearTimeout(cloudDebounceRef.current);
+    }
+    // Fast 1100ms differential coalescing for snappy 24x7 multi-desk updates
+    cloudDebounceRef.current = window.setTimeout(() => {
+      void flushDirtyModules(false);
+    }, 1100);
+  };
+
   const commitState = (updater: (prev: AurestaState) => AurestaState) => {
     setState((prev) => {
       const next = {
@@ -195,16 +816,84 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
       try {
         window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
       } catch {
-        // storage quota fallback
+        // storage quota fallback — IndexedDB handles multi-gigabyte storage cleanly
       }
+      void saveStateToIndexedDb(next).then((res) => {
+        if (res.ok) {
+          setLocalDbStats((curr) => ({
+            ...curr,
+            ready: true,
+            totalRecords: countHotelRecords(next),
+            lastSavedAt: next.lastSyncedAt,
+            estimatedUsageBytes: Math.max(curr.estimatedUsageBytes, res.sizeBytes),
+          }));
+        }
+      });
       if (!isRemoteUpdateRef.current) {
         setSyncStatus('syncing');
         channelRef.current?.postMessage({ type: 'STATE_SYNC', payload: next });
-        window.setTimeout(() => setSyncStatus('connected'), 350);
+        scheduleCloudPush(next);
+        window.setTimeout(() => setSyncStatus('connected'), 320);
       }
       isRemoteUpdateRef.current = false;
       return next;
     });
+  };
+
+  const signInCloud = async () => {
+    setCloudSyncState('connecting');
+    setCloudError(null);
+    try {
+      await signInStaffWithGoogle();
+    } catch (err) {
+      setCloudSyncState('error');
+      setCloudError(err instanceof Error ? err.message : 'Google Sign-In cancelled.');
+    }
+  };
+
+  const signOutCloud = async () => {
+    if (cloudDebounceRef.current) window.clearTimeout(cloudDebounceRef.current);
+    await signOutStaff();
+    setCloudSyncState('local');
+    setCloudError(null);
+  };
+
+  const syncNowToCloud = async () => {
+    if (cloudDebounceRef.current) window.clearTimeout(cloudDebounceRef.current);
+    await flushDirtyModules(true);
+  };
+
+  const pullFromCloud = async (): Promise<{ ok: boolean; message: string }> => {
+    if (!auth.currentUser?.uid || !auth.currentUser?.emailVerified) {
+      return { ok: false, message: 'Sign in with a verified Google staff account to pull from Firestore.' };
+    }
+    setCloudSyncState('connecting');
+    try {
+      const startedAt = performance.now();
+      const propId = latestStateRef.current.propertyConfig.propertyId || 'default-property';
+      const cloudPartial = await fetchPropertyFromCloud(propId);
+      if (!cloudPartial) {
+        setCloudSyncState('synced');
+        return { ok: false, message: 'No cloud snapshot found yet. Click Push to Cloud first.' };
+      }
+      const merged = mergeWithInitialState({ ...latestStateRef.current, ...cloudPartial });
+      syncedFingerprintsRef.current = computeStateModuleFingerprints(merged);
+      dirtyModulesRef.current.clear();
+      setPendingCloudModules(0);
+      setLastCloudLatencyMs(Math.max(1, Math.round(performance.now() - startedAt)));
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+      setState(merged);
+      channelRef.current?.postMessage({ type: 'STATE_SYNC', payload: merged });
+      setCloudSyncState('synced');
+      setCloudError(null);
+      showSyncBanner('Pulled latest live hotel snapshot from Firebase Firestore.');
+      return { ok: true, message: 'Pulled latest live property data from Firebase Firestore.' };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to pull from Firebase.';
+      setCloudSyncState('error');
+      setCloudError(message);
+      return { ok: false, message };
+    }
   };
 
   const pushEvent = (
@@ -222,7 +911,70 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
       detail,
       amount,
     };
-    return [entry, ...events].slice(0, 30);
+    return [entry, ...events].slice(0, 40);
+  };
+
+  const upsertGuestInList = (
+    profiles: GuestProfile[],
+    data: {
+      salutation?: Salutation;
+      fullName: string;
+      phone: string;
+      email: string;
+      nationality?: string;
+      idProofType?: IdProofType;
+      idProofNumber?: string;
+      vipTier?: GuestVipTier;
+      companyName?: string;
+      companyGstin?: string;
+      spendDelta?: number;
+      visitDate: string;
+      preferences?: string;
+    }
+  ): GuestProfile[] => {
+    const cleanPhone = data.phone.replace(/\D/g, '').slice(-10);
+    const existing = profiles.find(
+      (p) =>
+        p.phone.replace(/\D/g, '').slice(-10) === cleanPhone ||
+        p.fullName.toLowerCase() === data.fullName.trim().toLowerCase()
+    );
+    if (existing) {
+      return profiles.map((p) =>
+        p.id === existing.id
+          ? {
+              ...p,
+              email: data.email || p.email,
+              idProofType: data.idProofType ?? p.idProofType,
+              idProofNumber: data.idProofNumber || p.idProofNumber,
+              companyName: data.companyName || p.companyName,
+              companyGstin: data.companyGstin || p.companyGstin,
+              vipTier: data.vipTier ?? p.vipTier,
+              totalStays: p.totalStays + 1,
+              lifetimeSpend: p.lifetimeSpend + (data.spendDelta ?? 0),
+              lastVisit: data.visitDate,
+              preferences: data.preferences || p.preferences,
+            }
+          : p
+      );
+    }
+    const created: GuestProfile = {
+      id: `gp-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      salutation: data.salutation ?? 'Mr.',
+      fullName: data.fullName.trim(),
+      phone: data.phone.trim(),
+      email: data.email.trim(),
+      nationality: data.nationality || 'Indian',
+      idProofType: data.idProofType ?? 'Aadhaar Card',
+      idProofNumber: data.idProofNumber || 'Pending Verification',
+      vipTier: data.vipTier ?? 'Standard',
+      companyName: data.companyName?.trim(),
+      companyGstin: data.companyGstin?.trim(),
+      totalStays: 1,
+      lifetimeSpend: data.spendDelta ?? 0,
+      lastVisit: data.visitDate,
+      preferences: data.preferences?.trim() || 'Direct AurestaOS Guest Profile',
+    };
+    return [created, ...profiles];
   };
 
   const openWhatsAppModal = (payload: WhatsAppPreviewPayload) => setWhatsappModal(payload);
@@ -242,7 +994,7 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
         ...prev,
         whatsappConfig: {
           ...prev.whatsappConfig,
-          logs: [log, ...prev.whatsappConfig.logs].slice(0, 20),
+          logs: [log, ...prev.whatsappConfig.logs].slice(0, 25),
         },
         liveEvents: pushEvent(
           prev.liveEvents,
@@ -254,8 +1006,9 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
     });
   };
 
+  // Guest Portal Booking
   const createRoomBooking = (input: ConfirmBookingInput): ConfirmedBookingResult | null => {
-    const category = ROOM_CATEGORIES.find((c) => c.id === input.categoryId);
+    const category = state.roomCategories.find((c) => c.id === input.categoryId);
     if (!category) return null;
 
     const availableRoom = state.rooms.find(
@@ -263,17 +1016,19 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
     );
     if (!availableRoom) return null;
 
+    const ratePlan = state.ratePlans.find((rp) => rp.categoryId === input.categoryId);
+    const activeTariff = ratePlan?.rackRate ?? category.tariff;
     const nights = calculateNights(input.checkIn, input.checkOut);
-    const calc = calculateRoomBookingTotals(category.tariff, nights, input.selectedAddons);
+    const calc = calculateRoomBookingTotals(activeTariff, nights, input.selectedAddons);
     const bookingId = generateBookingId(state.bookingSequence + 1);
-    const roomGstRate = getRoomGstRate(category.tariff);
+    const roomGstRate = getRoomGstRate(activeTariff);
     const roomGstAmount = Math.round((calc.roomBase * roomGstRate) / 100);
 
     const charges: FolioCharge[] = [
       {
         id: `fc-${Date.now()}-room`,
         date: input.checkIn,
-        description: `${category.name} Tariff (${nights} Night${nights > 1 ? 's' : ''})`,
+        description: `${category.name} Tariff (${nights} Night${nights > 1 ? 's' : ''} · EP)`,
         category: 'room',
         amount: calc.roomBase,
         gstRate: roomGstRate,
@@ -311,15 +1066,20 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
               status: 'reserved',
               currentGuest: {
                 bookingId,
+                salutation: 'Mr.',
                 guestName: input.guestName.trim(),
                 phone: input.phone.trim(),
                 email: input.email.trim(),
+                nationality: 'Indian',
+                bookingSource: 'Hotel Website',
+                mealPlan: 'EP',
+                vipTier: 'Standard',
                 checkIn: input.checkIn,
                 checkOut: input.checkOut,
                 adults: input.adults,
                 children: input.children,
                 nights,
-                nightlyRate: category.tariff,
+                nightlyRate: activeTariff,
                 advancePaid,
                 specialRequests: input.specialRequests?.trim(),
               },
@@ -327,6 +1087,14 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
             }
           : r
       ),
+      guestProfiles: upsertGuestInList(prev.guestProfiles, {
+        fullName: input.guestName.trim(),
+        phone: input.phone.trim(),
+        email: input.email.trim(),
+        spendDelta: calc.grandTotal,
+        visitDate: input.checkIn,
+        preferences: input.specialRequests,
+      }),
       liveEvents: pushEvent(
         prev.liveEvents,
         'Booking',
@@ -345,6 +1113,134 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
     };
   };
 
+  // Full IDS-Next Front Desk Walk-In / Reservation Creation
+  const createFrontDeskReservation = (
+    input: FrontDeskReservationInput
+  ): ConfirmedBookingResult | null => {
+    const targetRoom = state.rooms.find((r) => r.number === input.roomNumber);
+    const category = state.roomCategories.find((c) => c.id === input.categoryId);
+    if (!targetRoom || !category || targetRoom.status !== 'vacant_clean') return null;
+
+    const ratePlan = state.ratePlans.find((rp) => rp.categoryId === input.categoryId);
+    const baseRack = ratePlan?.rackRate ?? category.tariff;
+    const computedRate =
+      typeof input.customNightlyRate === 'number' && input.customNightlyRate > 0
+        ? input.customNightlyRate
+        : calculateRateWithMealPlan(baseRack, input.mealPlan, ratePlan);
+
+    const nights = calculateNights(input.checkIn, input.checkOut);
+    const roomBase = computedRate * nights;
+    const gstRate = getRoomGstRate(computedRate);
+    const gstAmount = Math.round((roomBase * gstRate) / 100);
+    const grandTotal = roomBase + gstAmount;
+    const bookingId = generateBookingId(state.bookingSequence + 1);
+
+    const charge: FolioCharge = {
+      id: `fc-${Date.now()}-fd`,
+      date: input.checkIn,
+      description: `${category.name} Tariff (${nights} Night${nights > 1 ? 's' : ''} · ${input.mealPlan})`,
+      category: 'room',
+      amount: roomBase,
+      gstRate,
+      gstAmount,
+      total: grandTotal,
+    };
+
+    const nextStatus: RoomStatus = input.mode === 'walkin' ? 'occupied' : 'reserved';
+
+    commitState((prev) => {
+      const ledgerAdditions: LedgerEntry[] =
+        input.advancePaid > 0
+          ? [
+              {
+                id: `led-${Date.now()}`,
+                voucherNo: `RV-2026-${1005 + prev.ledgerEntries.length}`,
+                date: prev.businessDate,
+                type: 'Income',
+                category: 'Room Revenue',
+                description: `Advance Deposit · Room ${input.roomNumber} (${input.guestName.trim()} · ${bookingId})`,
+                paymentMode: input.advanceMode,
+                baseAmount: Math.round(input.advancePaid / (1 + gstRate / 100)),
+                gstRate,
+                gstAmount:
+                  input.advancePaid - Math.round(input.advancePaid / (1 + gstRate / 100)),
+                totalAmount: input.advancePaid,
+                referenceId: bookingId,
+              },
+            ]
+          : [];
+
+      return {
+        ...prev,
+        bookingSequence: prev.bookingSequence + 1,
+        rooms: prev.rooms.map((r) =>
+          r.number === input.roomNumber
+            ? {
+                ...r,
+                status: nextStatus,
+                currentGuest: {
+                  bookingId,
+                  salutation: input.salutation,
+                  guestName: input.guestName.trim(),
+                  phone: input.phone.trim(),
+                  email: input.email.trim(),
+                  nationality: input.nationality.trim() || 'Indian',
+                  idProofType: input.idProofType,
+                  idProofNumber: input.idProofNumber.trim(),
+                  bookingSource: input.bookingSource,
+                  mealPlan: input.mealPlan,
+                  companyName: input.companyName?.trim(),
+                  companyGstin: input.companyGstin?.trim().toUpperCase(),
+                  vipTier: input.vipTier,
+                  checkIn: input.checkIn,
+                  checkOut: input.checkOut,
+                  adults: input.adults,
+                  children: input.children,
+                  nights,
+                  nightlyRate: computedRate,
+                  advancePaid: input.advancePaid,
+                  specialRequests: input.specialRequests?.trim(),
+                  checkedInAt: input.mode === 'walkin' ? `Today, ${nowTimeLabel()}` : undefined,
+                },
+                folioCharges: [charge],
+              }
+            : r
+        ),
+        guestProfiles: upsertGuestInList(prev.guestProfiles, {
+          salutation: input.salutation,
+          fullName: input.guestName.trim(),
+          phone: input.phone.trim(),
+          email: input.email.trim(),
+          nationality: input.nationality,
+          idProofType: input.idProofType,
+          idProofNumber: input.idProofNumber,
+          vipTier: input.vipTier,
+          companyName: input.companyName,
+          companyGstin: input.companyGstin?.toUpperCase(),
+          spendDelta: grandTotal,
+          visitDate: input.checkIn,
+          preferences: input.specialRequests,
+        }),
+        ledgerEntries: [...ledgerAdditions, ...prev.ledgerEntries],
+        liveEvents: pushEvent(
+          prev.liveEvents,
+          'Front Desk',
+          `${input.mode === 'walkin' ? 'Walk-In Check-In' : 'Reservation'} ${bookingId}`,
+          `${input.salutation} ${input.guestName.trim()} · Room ${input.roomNumber} (${input.mealPlan} · ${input.bookingSource})`,
+          grandTotal
+        ),
+      };
+    });
+
+    return {
+      bookingId,
+      roomNumber: input.roomNumber,
+      roomName: category.name,
+      nights,
+      grandTotal,
+    };
+  };
+
   const updateRoomStatus = (roomNumber: string, status: RoomStatus) => {
     commitState((prev) => ({
       ...prev,
@@ -358,6 +1254,22 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
                 : {}),
             }
           : r
+      ),
+      housekeeping: prev.housekeeping.map((hk) =>
+        hk.roomNumber === roomNumber
+          ? {
+              ...hk,
+              cleanState:
+                status === 'vacant_clean'
+                  ? 'Inspected'
+                  : status === 'housekeeping'
+                    ? 'Dirty'
+                    : status === 'maintenance'
+                      ? 'OOO'
+                      : hk.cleanState,
+              lastCleanedAt: status === 'vacant_clean' ? nowTimeLabel() : hk.lastCleanedAt,
+            }
+          : hk
       ),
       liveEvents: pushEvent(
         prev.liveEvents,
@@ -404,7 +1316,7 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
     const total = amount + gstAmount;
     const charge: FolioCharge = {
       id: `fc-${Date.now()}`,
-      date: new Date().toISOString().slice(0, 10),
+      date: state.businessDate,
       description,
       category: 'service',
       amount,
@@ -428,14 +1340,265 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
     }));
   };
 
-  const checkoutRoom = (roomNumber: string, paymentMethod: PaymentMethod) => {
+  const recordRoomAdvance = (roomNumber: string, amount: number, paymentMode: PaymentMethod) => {
+    if (amount <= 0) return;
     commitState((prev) => {
       const target = prev.rooms.find((r) => r.number === roomNumber);
-      const guestName = target?.currentGuest?.guestName ?? 'Guest';
-      const totalAmt = target?.folioCharges.reduce((sum, c) => sum + c.total, 0) ?? 0;
+      if (!target?.currentGuest) return prev;
+      const gstRate = getRoomGstRate(target.currentGuest.nightlyRate);
+      const base = Math.round(amount / (1 + gstRate / 100));
+      const newLedger: LedgerEntry = {
+        id: `led-${Date.now()}`,
+        voucherNo: `RV-2026-${1005 + prev.ledgerEntries.length}`,
+        date: prev.businessDate,
+        type: 'Income',
+        category: 'Room Revenue',
+        description: `Advance Receipt · Room ${roomNumber} (${target.currentGuest.guestName})`,
+        paymentMode,
+        baseAmount: base,
+        gstRate,
+        gstAmount: amount - base,
+        totalAmount: amount,
+        referenceId: target.currentGuest.bookingId,
+      };
+      return {
+        ...prev,
+        rooms: prev.rooms.map((r) =>
+          r.number === roomNumber && r.currentGuest
+            ? {
+                ...r,
+                currentGuest: {
+                  ...r.currentGuest,
+                  advancePaid: r.currentGuest.advancePaid + amount,
+                },
+              }
+            : r
+        ),
+        ledgerEntries: [newLedger, ...prev.ledgerEntries],
+        liveEvents: pushEvent(
+          prev.liveEvents,
+          'Front Desk',
+          `Advance Received · Room ${roomNumber}`,
+          `${target.currentGuest.guestName} paid via ${paymentMode}`,
+          amount
+        ),
+      };
+    });
+  };
+
+  const transferRoom = (fromRoomNumber: string, toRoomNumber: string): boolean => {
+    const source = state.rooms.find((r) => r.number === fromRoomNumber);
+    const dest = state.rooms.find((r) => r.number === toRoomNumber);
+    if (!source || !dest || !source.currentGuest || dest.status !== 'vacant_clean') {
+      return false;
+    }
+
+    commitState((prev) => {
+      const src = prev.rooms.find((r) => r.number === fromRoomNumber);
+      if (!src || !src.currentGuest) return prev;
+      const guestCopy = { ...src.currentGuest };
+      const chargesCopy = [...src.folioCharges];
+      const nextStatus = src.status;
 
       return {
         ...prev,
+        rooms: prev.rooms.map((r) => {
+          if (r.number === fromRoomNumber) {
+            return { ...r, status: 'housekeeping', currentGuest: undefined, folioCharges: [] };
+          }
+          if (r.number === toRoomNumber) {
+            return { ...r, status: nextStatus, currentGuest: guestCopy, folioCharges: chargesCopy };
+          }
+          return r;
+        }),
+        housekeeping: prev.housekeeping.map((hk) =>
+          hk.roomNumber === fromRoomNumber
+            ? { ...hk, cleanState: 'Dirty', notes: `Guest transferred to Room ${toRoomNumber}` }
+            : hk
+        ),
+        liveEvents: pushEvent(
+          prev.liveEvents,
+          'Front Desk',
+          `Room Transfer ${fromRoomNumber} → ${toRoomNumber}`,
+          `${guestCopy.guestName} moved seamlessly with full folio intact`
+        ),
+      };
+    });
+
+    return true;
+  };
+
+  const extendRoomStay = (roomNumber: string, extraNights: number) => {
+    if (extraNights <= 0) return;
+    commitState((prev) => {
+      const target = prev.rooms.find((r) => r.number === roomNumber);
+      if (!target?.currentGuest) return prev;
+      const guest = target.currentGuest;
+      const newCheckOut = advanceBusinessDate(guest.checkOut, extraNights);
+      const baseAmount = guest.nightlyRate * extraNights;
+      const gstRate = getRoomGstRate(guest.nightlyRate);
+      const gstAmount = Math.round((baseAmount * gstRate) / 100);
+      const total = baseAmount + gstAmount;
+
+      const extensionCharge: FolioCharge = {
+        id: `fc-ext-${Date.now()}`,
+        date: prev.businessDate,
+        description: `Stay Extension (+${extraNights} Night${extraNights > 1 ? 's' : ''} · Till ${newCheckOut})`,
+        category: 'room',
+        amount: baseAmount,
+        gstRate,
+        gstAmount,
+        total,
+      };
+
+      return {
+        ...prev,
+        rooms: prev.rooms.map((r) =>
+          r.number === roomNumber && r.currentGuest
+            ? {
+                ...r,
+                currentGuest: {
+                  ...r.currentGuest,
+                  checkOut: newCheckOut,
+                  nights: r.currentGuest.nights + extraNights,
+                },
+                folioCharges: [...r.folioCharges, extensionCharge],
+              }
+            : r
+        ),
+        liveEvents: pushEvent(
+          prev.liveEvents,
+          'Front Desk',
+          `Stay Extended · Room ${roomNumber}`,
+          `${guest.guestName} extended by +${extraNights} night (Checkout: ${newCheckOut})`,
+          total
+        ),
+      };
+    });
+  };
+
+  const applyRoomDiscount = (roomNumber: string, amount: number, reason: string) => {
+    if (amount <= 0) return;
+    commitState((prev) => {
+      const target = prev.rooms.find((r) => r.number === roomNumber);
+      if (!target?.currentGuest) return prev;
+      const discountCharge: FolioCharge = {
+        id: `fc-disc-${Date.now()}`,
+        date: prev.businessDate,
+        description: `Allowance / Discount · ${reason.trim() || 'Manager Approval'}`,
+        category: 'discount',
+        amount: -Math.abs(amount),
+        gstRate: 0,
+        gstAmount: 0,
+        total: -Math.abs(amount),
+      };
+      return {
+        ...prev,
+        rooms: prev.rooms.map((r) =>
+          r.number === roomNumber
+            ? { ...r, folioCharges: [...r.folioCharges, discountCharge] }
+            : r
+        ),
+        liveEvents: pushEvent(
+          prev.liveEvents,
+          'Front Desk',
+          `Folio Allowance Applied · Room ${roomNumber}`,
+          `${reason.trim() || 'Manager Discount'} credited to ${target.currentGuest.guestName}`,
+          -Math.abs(amount)
+        ),
+      };
+    });
+  };
+
+  const settleRoomCheckout = (
+    roomNumber: string,
+    payments: SplitPaymentEntry[]
+  ): IssuedTaxInvoice | null => {
+    const currentRoom = state.rooms.find((r) => r.number === roomNumber);
+    if (!currentRoom || !currentRoom.currentGuest) return null;
+
+    const guest = currentRoom.currentGuest;
+    const summary = calculateRoomFolioSummary(currentRoom);
+    const gstSplit = calculateGstSplitByState(
+      summary.totalGst,
+      state.propertyConfig.stateCode,
+      guest.companyGstin
+    );
+    const invoiceNo = formatTaxInvoiceNumber(
+      state.propertyConfig.invoicePrefix,
+      state.businessDate,
+      state.invoiceSequence
+    );
+    const cleanPayments = payments.filter((p) => p.amount > 0);
+    const issuedInvoice: IssuedTaxInvoice = {
+      id: `inv-${Date.now()}`,
+      invoiceNo,
+      issuedAt: `${state.businessDate} ${nowTimeLabel()}`,
+      businessDate: state.businessDate,
+      roomNumber,
+      bookingId: guest.bookingId,
+      guestName: guest.guestName,
+      guestPhone: guest.phone,
+      companyName: guest.companyName,
+      companyGstin: guest.companyGstin,
+      isInterState: gstSplit.isInterState,
+      taxableAmount: summary.totalBeforeTax,
+      cgst: gstSplit.cgst,
+      sgst: gstSplit.sgst,
+      igst: gstSplit.igst,
+      totalGst: summary.totalGst,
+      grandTotal: summary.grandTotal,
+      advancePaid: summary.advancePaid,
+      netSettled: summary.pendingBalance,
+      payments: cleanPayments,
+      amountInWords: numberToIndianWords(summary.grandTotal),
+      issuedBy: `${activeOperator.fullName} (${activeOperator.role})`,
+    };
+
+    const gstRate = getRoomGstRate(guest.nightlyRate, state.propertyConfig.roomGstThreshold);
+
+    commitState((prev) => {
+      const paymentLedgers: LedgerEntry[] = cleanPayments.map((p, idx) => {
+        const base = Math.round(p.amount / (1 + gstRate / 100));
+        return {
+          id: `led-co-${Date.now()}-${idx}`,
+          voucherNo: `RV-2026-${1005 + prev.ledgerEntries.length + idx}`,
+          date: prev.businessDate,
+          type: 'Income',
+          category: 'Room Revenue',
+          description: `Invoice ${invoiceNo} · Room ${roomNumber} (${guest.guestName})${
+            p.reference ? ` · Ref ${p.reference}` : ''
+          }`,
+          paymentMode: p.method,
+          baseAmount: base,
+          gstRate,
+          gstAmount: p.amount - base,
+          totalAmount: p.amount,
+          referenceId: invoiceNo,
+        };
+      });
+
+      const updatedCorporates = prev.corporateAccounts.map((corp) => {
+        const corpTender = cleanPayments
+          .filter((p) => p.method === 'Corporate Credit' && p.corporateAccountId === corp.id)
+          .reduce((sum, p) => sum + p.amount, 0);
+        if (corpTender <= 0) return corp;
+        return {
+          ...corp,
+          outstandingBalance: corp.outstandingBalance + corpTender,
+        };
+      });
+
+      const tenderSummary =
+        cleanPayments.length > 0
+          ? cleanPayments.map((p) => `${p.method}`).join(' + ')
+          : 'Advance Adjusted';
+
+      return {
+        ...prev,
+        invoiceSequence: prev.invoiceSequence + 1,
+        issuedInvoices: [issuedInvoice, ...prev.issuedInvoices],
+        corporateAccounts: updatedCorporates,
         rooms: prev.rooms.map((r) =>
           r.number === roomNumber
             ? {
@@ -446,24 +1609,213 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
               }
             : r
         ),
+        housekeeping: prev.housekeeping.map((hk) =>
+          hk.roomNumber === roomNumber
+            ? {
+                ...hk,
+                cleanState: 'Dirty',
+                priority: 'Urgent',
+                linenChanged: false,
+                minibarChecked: false,
+                amenitiesRestocked: false,
+                notes: `Checkout turnover from ${guest.guestName} (${invoiceNo})`,
+              }
+            : hk
+        ),
+        ledgerEntries: [...paymentLedgers, ...prev.ledgerEntries],
         liveEvents: pushEvent(
           prev.liveEvents,
           'Front Desk',
-          `Room ${roomNumber} Checked Out (${paymentMethod})`,
-          `${guestName} settled folio · Room queued for Housekeeping`,
-          totalAmt
+          `Room ${roomNumber} Checked Out · ${invoiceNo}`,
+          `${guest.guestName} settled via ${tenderSummary} · Operator: ${activeOperator.fullName}`,
+          summary.grandTotal
+        ),
+      };
+    });
+
+    return issuedInvoice;
+  };
+
+  const checkoutRoom = (roomNumber: string, paymentMethod: PaymentMethod) => {
+    const target = state.rooms.find((r) => r.number === roomNumber);
+    if (!target) return;
+    const summary = calculateRoomFolioSummary(target);
+    const payments: SplitPaymentEntry[] =
+      summary.pendingBalance > 0
+        ? [{ method: paymentMethod, amount: summary.pendingBalance }]
+        : [];
+    settleRoomCheckout(roomNumber, payments);
+  };
+
+  // Housekeeping & Engineering
+  const updateHousekeepingRecord = (roomNumber: string, patch: Partial<HousekeepingRecord>) => {
+    commitState((prev) => {
+      const updatedHk = prev.housekeeping.map((hk) =>
+        hk.roomNumber === roomNumber
+          ? {
+              ...hk,
+              ...patch,
+              lastCleanedAt:
+                patch.cleanState === 'Inspected' || patch.cleanState === 'Clean'
+                  ? nowTimeLabel()
+                  : hk.lastCleanedAt,
+            }
+          : hk
+      );
+
+      // Sync room status if cleanState moved to Inspected/Dirty/OOO and room is not occupied/reserved
+      const updatedRooms = prev.rooms.map((r) => {
+        if (r.number !== roomNumber) return r;
+        if (r.status === 'occupied' || r.status === 'reserved') return r;
+        if (patch.cleanState === 'Inspected' || patch.cleanState === 'Clean') {
+          return { ...r, status: 'vacant_clean' as RoomStatus };
+        }
+        if (patch.cleanState === 'Dirty' || patch.cleanState === 'In Progress') {
+          return { ...r, status: 'housekeeping' as RoomStatus };
+        }
+        if (patch.cleanState === 'OOO') {
+          return { ...r, status: 'maintenance' as RoomStatus };
+        }
+        return r;
+      });
+
+      return {
+        ...prev,
+        rooms: updatedRooms,
+        housekeeping: updatedHk,
+        liveEvents: pushEvent(
+          prev.liveEvents,
+          'Housekeeping',
+          `Room ${roomNumber} HK Updated`,
+          patch.cleanState
+            ? `Status set to ${patch.cleanState}`
+            : patch.attendant
+              ? `Assigned to ${patch.attendant}`
+              : 'Checklist & inspection updated'
         ),
       };
     });
   };
 
+  const createMaintenanceTicket = (input: {
+    roomOrArea: string;
+    category: MaintenanceCategory;
+    priority: MaintenanceTicket['priority'];
+    description: string;
+    assignedTo: string;
+    estimatedCost: number;
+    blockRoom?: boolean;
+  }): MaintenanceTicket => {
+    const newTicket: MaintenanceTicket = {
+      id: `mt-${Date.now()}`,
+      ticketCode: `ENG-2026-${104 + state.maintenanceTickets.length}`,
+      roomOrArea: input.roomOrArea.trim(),
+      category: input.category,
+      priority: input.priority,
+      description: input.description.trim(),
+      assignedTo: input.assignedTo.trim(),
+      status: 'Open',
+      createdAt: `${state.businessDate} ${nowTimeLabel()}`,
+      estimatedCost: input.estimatedCost,
+    };
+
+    commitState((prev) => ({
+      ...prev,
+      maintenanceTickets: [newTicket, ...prev.maintenanceTickets],
+      rooms: input.blockRoom
+        ? prev.rooms.map((r) =>
+            r.number === input.roomOrArea && r.status !== 'occupied'
+              ? { ...r, status: 'maintenance' }
+              : r
+          )
+        : prev.rooms,
+      housekeeping: input.blockRoom
+        ? prev.housekeeping.map((hk) =>
+            hk.roomNumber === input.roomOrArea ? { ...hk, cleanState: 'OOO' } : hk
+          )
+        : prev.housekeeping,
+      liveEvents: pushEvent(
+        prev.liveEvents,
+        'Housekeeping',
+        `Engineering Ticket ${newTicket.ticketCode}`,
+        `${newTicket.roomOrArea} · ${newTicket.category} (${newTicket.priority})`,
+        newTicket.estimatedCost
+      ),
+    }));
+
+    return newTicket;
+  };
+
+  const updateMaintenanceTicketStatus = (ticketId: string, status: MaintenanceStatus) => {
+    commitState((prev) => {
+      const ticket = prev.maintenanceTickets.find((t) => t.id === ticketId);
+      const releaseRoom = status === 'Resolved' && ticket;
+
+      return {
+        ...prev,
+        maintenanceTickets: prev.maintenanceTickets.map((t) =>
+          t.id === ticketId ? { ...t, status } : t
+        ),
+        rooms: releaseRoom
+          ? prev.rooms.map((r) =>
+              r.number === ticket.roomOrArea && r.status === 'maintenance'
+                ? { ...r, status: 'housekeeping' }
+                : r
+            )
+          : prev.rooms,
+        housekeeping: releaseRoom
+          ? prev.housekeeping.map((hk) =>
+              hk.roomNumber === ticket.roomOrArea && hk.cleanState === 'OOO'
+                ? { ...hk, cleanState: 'Dirty', notes: `${ticket.ticketCode} resolved · ready for cleaning` }
+                : hk
+            )
+          : prev.housekeeping,
+        liveEvents: pushEvent(
+          prev.liveEvents,
+          'Housekeeping',
+          `${ticket?.ticketCode ?? 'Work Order'} → ${status}`,
+          `${ticket?.roomOrArea ?? ''} · ${ticket?.category ?? ''}`
+        ),
+      };
+    });
+  };
+
+  const addLostFoundItem = (input: Omit<LostFoundItem, 'id' | 'status'>) => {
+    const item: LostFoundItem = {
+      ...input,
+      id: `lf-${Date.now()}`,
+      status: 'Stored',
+    };
+    commitState((prev) => ({
+      ...prev,
+      lostAndFound: [item, ...prev.lostAndFound],
+      liveEvents: pushEvent(
+        prev.liveEvents,
+        'Housekeeping',
+        `Lost & Found Logged`,
+        `${item.itemName} found at ${item.foundLocation}`
+      ),
+    }));
+  };
+
+  const updateLostFoundStatus = (itemId: string, status: LostFoundItem['status']) => {
+    commitState((prev) => ({
+      ...prev,
+      lostAndFound: prev.lostAndFound.map((i) => (i.id === itemId ? { ...i, status } : i)),
+    }));
+  };
+
+  // POS & KDS
   const fireKotOrder = (params: {
     targetType: 'table' | 'room';
     targetId: string;
     items: CartItem[];
     kitchenNote: string;
+    outlet?: PosOutlet;
+    captain?: string;
+    discountPct?: number;
   }): KOTTicket => {
-    const calc = calculateFnbOrderTotals(params.items);
+    const calc = calculateFnbOrderTotals(params.items, params.discountPct ?? 0);
     const kotNumber = generateKotNumber(state.kotSequence + 1);
 
     let targetLabel = `Table ${params.targetId}`;
@@ -478,6 +1830,8 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
     const newKot: KOTTicket = {
       id: `kot-${Date.now()}`,
       kotNumber,
+      outlet: params.outlet ?? (params.targetType === 'room' ? 'In-Room Dining' : 'The Auresta Kitchen'),
+      captain: params.captain ?? 'Debashis Roy (Sr. Captain)',
       targetType: params.targetType,
       targetId: params.targetId,
       targetLabel,
@@ -485,7 +1839,9 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
       kitchenNote: params.kitchenNote.trim(),
       status: 'new',
       createdAt: Date.now(),
-      subtotal: calc.subtotal,
+      subtotal: calc.taxableAmount,
+      discountPct: calc.discountPct,
+      discountAmount: calc.discountAmount,
       gstAmount: calc.gstAmount,
       total: calc.total,
       settled: false,
@@ -551,7 +1907,7 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
             const summaryItems = kot.items.map((i) => `${i.quantity}× ${i.name}`).join(', ');
             const folioCharge: FolioCharge = {
               id: `fc-kot-${Date.now()}`,
-              date: new Date().toISOString().slice(0, 10),
+              date: prev.businessDate,
               description: `In-Room / Dining · ${kot.kotNumber} (${summaryItems})`,
               category: 'fnb',
               amount: kot.subtotal,
@@ -581,11 +1937,32 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
             })
           : prev.tables;
 
+      const ledgerEntries: LedgerEntry[] = !roomToPost
+        ? [
+            {
+              id: `led-pos-${Date.now()}`,
+              voucherNo: `RV-2026-${1005 + prev.ledgerEntries.length}`,
+              date: prev.businessDate,
+              type: 'Income',
+              category: 'F&B POS',
+              description: `${kot.outlet ?? 'Restaurant POS'} · ${kot.kotNumber} (${kot.targetLabel})`,
+              paymentMode: paymentMethod,
+              baseAmount: kot.subtotal,
+              gstRate: 5,
+              gstAmount: kot.gstAmount,
+              totalAmount: kot.total,
+              referenceId: kot.kotNumber,
+            },
+            ...prev.ledgerEntries,
+          ]
+        : prev.ledgerEntries;
+
       return {
         ...prev,
         rooms: updatedRooms,
         kots: updatedKots,
         tables: updatedTables,
+        ledgerEntries,
         settledOrders: [
           {
             id: `so-${Date.now()}`,
@@ -594,6 +1971,7 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
             amount: kot.total,
             paymentMethod,
             postedToRoom: roomToPost,
+            outlet: kot.outlet,
           },
           ...prev.settledOrders,
         ],
@@ -610,6 +1988,123 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
     });
   };
 
+  // Channel Manager & Rate Plans
+  const toggleOtaChannel = (channelId: string, field: 'active' | 'stopSell') => {
+    commitState((prev) => {
+      const target = prev.channels.find((c) => c.id === channelId);
+      return {
+        ...prev,
+        channels: prev.channels.map((c) =>
+          c.id === channelId
+            ? { ...c, [field]: !c[field], lastSyncedAt: nowTimeLabel() }
+            : c
+        ),
+        liveEvents: pushEvent(
+          prev.liveEvents,
+          'Channels',
+          `${target?.name ?? 'Channel'} ${field === 'stopSell' ? 'Stop-Sell' : 'Connection'} Toggled`,
+          `Updated real-time distribution inventory feed`
+        ),
+      };
+    });
+  };
+
+  const updateRatePlan = (categoryId: RoomCategoryId, patch: Partial<RatePlanConfig>) => {
+    commitState((prev) => ({
+      ...prev,
+      ratePlans: prev.ratePlans.map((rp) =>
+        rp.categoryId === categoryId ? { ...rp, ...patch } : rp
+      ),
+      liveEvents: pushEvent(
+        prev.liveEvents,
+        'Channels',
+        `Rate Plan Updated (${categoryId})`,
+        `BAR Rack Rate & meal plan supplements revised in CRS`
+      ),
+    }));
+  };
+
+  const pushRatesToChannels = () => {
+    const ts = nowTimeLabel();
+    commitState((prev) => ({
+      ...prev,
+      channels: prev.channels.map((c) => (c.active ? { ...c, lastSyncedAt: ts } : c)),
+      liveEvents: pushEvent(
+        prev.liveEvents,
+        'Channels',
+        'Bulk ARI Push Completed',
+        `Synced live room inventory & dynamic rates across ${prev.channels.filter((c) => c.active && !c.stopSell).length} active channels`
+      ),
+    }));
+  };
+
+  const simulateOtaBooking = (channelId: string): ConfirmedBookingResult | null => {
+    const channel = state.channels.find((c) => c.id === channelId);
+    const vacant = state.rooms.find((r) => r.status === 'vacant_clean');
+    if (!channel || !vacant) return null;
+
+    const category = state.roomCategories.find((c) => c.id === vacant.categoryId);
+    if (!category) return null;
+
+    const ratePlan = state.ratePlans.find((rp) => rp.categoryId === vacant.categoryId);
+    const rack = ratePlan?.rackRate ?? category.tariff;
+    const adjustedRate = Math.round(rack * (1 + channel.rateParityMarkupPct / 100));
+    const checkIn = state.businessDate;
+    const checkOut = advanceBusinessDate(checkIn, 2);
+    const sampleNames = [
+      'Arijit Banerjee',
+      'Sohini Mukherjee',
+      'Kunal Verma',
+      'Niharika Sharma',
+      'Prasenjit Paul',
+    ];
+    const guestName = sampleNames[(state.bookingSequence + 1) % sampleNames.length];
+    const phone = `9830${String(412000 + state.bookingSequence * 37).slice(-6)}`;
+
+    const res = createFrontDeskReservation({
+      mode: 'reservation',
+      roomNumber: vacant.number,
+      categoryId: vacant.categoryId,
+      bookingSource: channel.bookingSource,
+      mealPlan: 'CP',
+      checkIn,
+      checkOut,
+      adults: 2,
+      children: 0,
+      customNightlyRate: adjustedRate,
+      advancePaid: Math.round(adjustedRate * 2 * 0.5),
+      advanceMode: 'Bank Transfer',
+      salutation: 'Mr.',
+      guestName,
+      phone,
+      email: `${guestName.toLowerCase().replace(/\s+/g, '.')}@ota-guest.in`,
+      nationality: 'Indian',
+      idProofType: 'Aadhaar Card',
+      idProofNumber: `OTA-${channel.code}-${4800 + state.bookingSequence}`,
+      vipTier: 'Standard',
+      specialRequests: `Auto-pulled via ${channel.name} 2-Way XML Sync`,
+    });
+
+    if (res) {
+      commitState((prev) => ({
+        ...prev,
+        channels: prev.channels.map((c) =>
+          c.id === channelId
+            ? {
+                ...c,
+                bookingsThisMonth: c.bookingsThisMonth + 1,
+                revenueThisMonth: c.revenueThisMonth + res.grandTotal,
+                lastSyncedAt: nowTimeLabel(),
+              }
+            : c
+        ),
+      }));
+    }
+
+    return res;
+  };
+
+  // Banquet & MICE
   const createBanquetEvent = (input: CreateBanquetInput): BanquetEvent => {
     const est = calculateBanquetEstimate({
       eventType: input.eventType,
@@ -656,9 +2151,29 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
     return newEvent;
   };
 
-  const recordBanquetPayment = (eventId: string, amount: number) => {
+  const recordBanquetPayment = (
+    eventId: string,
+    amount: number,
+    paymentMode: PaymentMethod = 'Bank Transfer'
+  ) => {
+    if (amount <= 0) return;
     commitState((prev) => {
       const target = prev.banquetEvents.find((e) => e.id === eventId);
+      const baseAmount = Math.round(amount / 1.12);
+      const ledgerEntry: LedgerEntry = {
+        id: `led-bnq-${Date.now()}`,
+        voucherNo: `RV-2026-${1005 + prev.ledgerEntries.length}`,
+        date: prev.businessDate,
+        type: 'Income',
+        category: 'Banquet',
+        description: `Banquet Collection · ${target?.referenceCode ?? ''} (${target?.clientName ?? 'Client'})`,
+        paymentMode,
+        baseAmount,
+        gstRate: 12,
+        gstAmount: amount - baseAmount,
+        totalAmount: amount,
+        referenceId: target?.referenceCode,
+      };
       return {
         ...prev,
         banquetEvents: prev.banquetEvents.map((e) =>
@@ -670,17 +2185,19 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
               }
             : e
         ),
+        ledgerEntries: [ledgerEntry, ...prev.ledgerEntries],
         liveEvents: pushEvent(
           prev.liveEvents,
           'Banquet',
           `Banquet Payment Recorded · ${target?.referenceCode ?? ''}`,
-          `${target?.clientName ?? 'Client'} payment credited`,
+          `${target?.clientName ?? 'Client'} paid via ${paymentMode}`,
           amount
         ),
       };
     });
   };
 
+  // Procurement & Inventory
   const updateInventoryStock = (itemId: string, delta: number) => {
     commitState((prev) => ({
       ...prev,
@@ -696,6 +2213,662 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
     }));
   };
 
+  const addInventoryItem = (input: Omit<InventoryItem, 'id' | 'lastUpdated'>) => {
+    const newItem: InventoryItem = {
+      ...input,
+      id: `inv-${Date.now()}`,
+      lastUpdated: nowTimeLabel(),
+    };
+    commitState((prev) => ({
+      ...prev,
+      inventory: [newItem, ...prev.inventory],
+      liveEvents: pushEvent(
+        prev.liveEvents,
+        'Procurement',
+        `New SKU Added (${newItem.sku})`,
+        `${newItem.name} · ${newItem.department} Store`
+      ),
+    }));
+  };
+
+  const addVendor = (input: Omit<Vendor, 'id'>) => {
+    const vendor: Vendor = { ...input, id: `ven-${Date.now()}` };
+    commitState((prev) => ({
+      ...prev,
+      vendors: [vendor, ...prev.vendors],
+      liveEvents: pushEvent(
+        prev.liveEvents,
+        'Procurement',
+        `Vendor Onboarded: ${vendor.name}`,
+        `${vendor.category} · GSTIN ${vendor.gstin}`
+      ),
+    }));
+  };
+
+  const createPurchaseOrder = (input: {
+    vendorId: string;
+    inventoryItemId: string;
+    quantity: number;
+    expectedDate: string;
+  }): PurchaseOrder | null => {
+    const vendor = state.vendors.find((v) => v.id === input.vendorId);
+    const invItem = state.inventory.find((i) => i.id === input.inventoryItemId);
+    if (!vendor || !invItem || input.quantity <= 0) return null;
+
+    const lineTotal = Math.round(invItem.unitCost * input.quantity);
+    const gstRate = invItem.department === 'Kitchen' || invItem.department === 'Bar' ? 5 : 12;
+    const gstAmount = Math.round((lineTotal * gstRate) / 100);
+    const po: PurchaseOrder = {
+      id: `po-${Date.now()}`,
+      poNumber: `PO-2026-${803 + state.purchaseOrders.length}`,
+      vendorId: vendor.id,
+      vendorName: vendor.name,
+      department: invItem.department,
+      createdAt: state.businessDate,
+      expectedDate: input.expectedDate,
+      items: [
+        {
+          inventoryItemId: invItem.id,
+          itemName: invItem.name,
+          quantity: input.quantity,
+          unit: invItem.unit,
+          unitCost: invItem.unitCost,
+          total: lineTotal,
+        },
+      ],
+      subtotal: lineTotal,
+      gstAmount,
+      grandTotal: lineTotal + gstAmount,
+      status: 'Approved',
+    };
+
+    commitState((prev) => ({
+      ...prev,
+      purchaseOrders: [po, ...prev.purchaseOrders],
+      liveEvents: pushEvent(
+        prev.liveEvents,
+        'Procurement',
+        `Purchase Order ${po.poNumber} Issued`,
+        `${vendor.name} · ${input.quantity} ${invItem.unit} ${invItem.name}`,
+        po.grandTotal
+      ),
+    }));
+
+    return po;
+  };
+
+  const updatePoStatus = (poId: string, status: PurchaseOrderStatus) => {
+    commitState((prev) => ({
+      ...prev,
+      purchaseOrders: prev.purchaseOrders.map((po) =>
+        po.id === poId ? { ...po, status } : po
+      ),
+    }));
+  };
+
+  const receivePurchaseOrderGrn = (poId: string) => {
+    commitState((prev) => {
+      const po = prev.purchaseOrders.find((p) => p.id === poId);
+      if (!po || po.status === 'Received (GRN)') return prev;
+
+      const grnNumber = `GRN-2026-${413 + prev.purchaseOrders.length}`;
+      const updatedInventory = prev.inventory.map((item) => {
+        const line = po.items.find((li) => li.inventoryItemId === item.id);
+        if (!line) return item;
+        return {
+          ...item,
+          stock: Number((item.stock + line.quantity).toFixed(1)),
+          lastUpdated: nowTimeLabel(),
+        };
+      });
+
+      const gstRate = po.subtotal > 0 ? Math.round((po.gstAmount / po.subtotal) * 100) : 12;
+      const apEntry: LedgerEntry = {
+        id: `led-grn-${Date.now()}`,
+        voucherNo: `PV-2026-${405 + prev.ledgerEntries.length}`,
+        date: prev.businessDate,
+        type: 'Expense',
+        category: 'Procurement / AP',
+        description: `${grnNumber} · ${po.vendorName} (${po.poNumber})`,
+        paymentMode: 'Bank Transfer',
+        baseAmount: po.subtotal,
+        gstRate,
+        gstAmount: po.gstAmount,
+        totalAmount: po.grandTotal,
+        referenceId: po.poNumber,
+      };
+
+      return {
+        ...prev,
+        inventory: updatedInventory,
+        purchaseOrders: prev.purchaseOrders.map((p) =>
+          p.id === poId
+            ? {
+                ...p,
+                status: 'Received (GRN)',
+                grnNumber,
+                receivedAt: prev.businessDate,
+              }
+            : p
+        ),
+        ledgerEntries: [apEntry, ...prev.ledgerEntries],
+        liveEvents: pushEvent(
+          prev.liveEvents,
+          'Procurement',
+          `${grnNumber} Received & Stock Updated`,
+          `${po.poNumber} (${po.vendorName}) posted to Store & Accounts Payable`,
+          po.grandTotal
+        ),
+      };
+    });
+  };
+
+  // CRM & Corporate
+  const upsertGuestProfile = (input: Omit<GuestProfile, 'id'> & { id?: string }) => {
+    commitState((prev) => {
+      if (input.id) {
+        return {
+          ...prev,
+          guestProfiles: prev.guestProfiles.map((g) =>
+            g.id === input.id ? { ...g, ...input, id: g.id } : g
+          ),
+          liveEvents: pushEvent(
+            prev.liveEvents,
+            'CRM',
+            `Guest Profile Updated`,
+            `${input.fullName} · ${input.vipTier}`
+          ),
+        };
+      }
+      const created: GuestProfile = { ...input, id: `gp-${Date.now()}` };
+      return {
+        ...prev,
+        guestProfiles: [created, ...prev.guestProfiles],
+        liveEvents: pushEvent(
+          prev.liveEvents,
+          'CRM',
+          `New Guest Added to CRM`,
+          `${created.salutation} ${created.fullName} (${created.vipTier})`
+        ),
+      };
+    });
+  };
+
+  const addCorporateAccount = (input: Omit<CorporateAccount, 'id'>) => {
+    const account: CorporateAccount = { ...input, id: `ca-${Date.now()}` };
+    commitState((prev) => ({
+      ...prev,
+      corporateAccounts: [account, ...prev.corporateAccounts],
+      liveEvents: pushEvent(
+        prev.liveEvents,
+        'CRM',
+        `Corporate Account Created`,
+        `${account.companyName} · ${account.negotiatedDiscountPct}% Contract Discount`
+      ),
+    }));
+  };
+
+  // Night Audit & Finance
+  const addLedgerEntry = (input: {
+    type: LedgerEntryType;
+    category: LedgerEntry['category'];
+    description: string;
+    paymentMode: PaymentMethod;
+    baseAmount: number;
+    gstRate: number;
+    date?: string;
+    referenceId?: string;
+  }) => {
+    const gstAmount = Math.round((input.baseAmount * input.gstRate) / 100);
+    const totalAmount = input.baseAmount + gstAmount;
+    commitState((prev) => {
+      const prefix = input.type === 'Income' ? 'RV' : 'PV';
+      const entry: LedgerEntry = {
+        id: `led-${Date.now()}`,
+        voucherNo: `${prefix}-2026-${1010 + prev.ledgerEntries.length}`,
+        date: input.date || prev.businessDate,
+        type: input.type,
+        category: input.category,
+        description: input.description.trim(),
+        paymentMode: input.paymentMode,
+        baseAmount: input.baseAmount,
+        gstRate: input.gstRate,
+        gstAmount,
+        totalAmount,
+        referenceId: input.referenceId,
+      };
+      return {
+        ...prev,
+        ledgerEntries: [entry, ...prev.ledgerEntries],
+        liveEvents: pushEvent(
+          prev.liveEvents,
+          'Night Audit',
+          `${input.type} Voucher ${entry.voucherNo}`,
+          `${input.category} · ${entry.description}`,
+          totalAmount
+        ),
+      };
+    });
+  };
+
+  const runNightAudit = (executedBy: string, notes: string): NightAuditSnapshot => {
+    const kpis = calculateDashboardKpis(state, state.businessDate);
+    const { adr, revpar, nightlyTariffSum } = calculateAdrAndRevpar(state.rooms);
+    const occupiedRooms = state.rooms.filter((r) => r.status === 'occupied' && r.currentGuest);
+    let totalNightlyGst = 0;
+    for (const r of occupiedRooms) {
+      const rate = r.currentGuest?.nightlyRate ?? 0;
+      totalNightlyGst += Math.round((rate * getRoomGstRate(rate)) / 100);
+    }
+
+    const snapshot: NightAuditSnapshot = {
+      id: `na-${Date.now()}`,
+      businessDate: state.businessDate,
+      executedAt: `${state.businessDate} · ${nowTimeLabel()}`,
+      executedBy: executedBy.trim() || 'Night Auditor · Duty Manager',
+      occupiedRooms: occupiedRooms.length,
+      totalRooms: state.rooms.length,
+      occupancyPct: kpis.occupancyPct,
+      adr,
+      revpar,
+      roomTariffPosted: nightlyTariffSum,
+      fnbRevenue: kpis.fnbRevenue,
+      banquetRevenue: kpis.banquetRevenue,
+      totalRevenue: kpis.totalRevenue,
+      totalGstCollected: totalNightlyGst,
+      notes:
+        notes.trim() ||
+        `Auto-posted room tariffs for ${occupiedRooms.length} occupied suites and rolled business date.`,
+    };
+
+    const nextDate = advanceBusinessDate(state.businessDate, 1);
+
+    commitState((prev) => {
+      const updatedRooms = prev.rooms.map((r) => {
+        if (r.status !== 'occupied' || !r.currentGuest) return r;
+        const rate = r.currentGuest.nightlyRate;
+        const gstRate = getRoomGstRate(rate);
+        const gstAmount = Math.round((rate * gstRate) / 100);
+        const nightCharge: FolioCharge = {
+          id: `fc-na-${Date.now()}-${r.number}`,
+          date: prev.businessDate,
+          description: `Night Audit Room Tariff (${prev.businessDate} · ${r.currentGuest.mealPlan ?? 'EP'})`,
+          category: 'room',
+          amount: rate,
+          gstRate,
+          gstAmount,
+          total: rate + gstAmount,
+        };
+        return {
+          ...r,
+          folioCharges: [...r.folioCharges, nightCharge],
+        };
+      });
+
+      const auditLedger: LedgerEntry[] =
+        nightlyTariffSum > 0
+          ? [
+              {
+                id: `led-na-${Date.now()}`,
+                voucherNo: `NA-2026-${prev.nightAudits.length + 1}`,
+                date: prev.businessDate,
+                type: 'Income',
+                category: 'Room Revenue',
+                description: `Night Audit Auto-Posting (${occupiedRooms.length} Occupied Suites · ${prev.businessDate})`,
+                paymentMode: 'Room Folio',
+                baseAmount: nightlyTariffSum,
+                gstRate: 12,
+                gstAmount: totalNightlyGst,
+                totalAmount: nightlyTariffSum + totalNightlyGst,
+              },
+            ]
+          : [];
+
+      return {
+        ...prev,
+        businessDate: nextDate,
+        rooms: updatedRooms,
+        nightAudits: [snapshot, ...prev.nightAudits],
+        ledgerEntries: [...auditLedger, ...prev.ledgerEntries],
+        liveEvents: pushEvent(
+          prev.liveEvents,
+          'Night Audit',
+          `Night Audit Completed · Rolled to ${nextDate}`,
+          `Posted ${occupiedRooms.length} room tariffs · Occupancy ${kpis.occupancyPct}% · RevPAR ₹${revpar}`,
+          nightlyTariffSum + totalNightlyGst
+        ),
+      };
+    });
+
+    if (auth.currentUser?.uid && auth.currentUser?.emailVerified) {
+      void saveNightAuditToCloud(
+        state.propertyConfig.propertyId || 'default-property',
+        snapshot
+      ).catch(() => {
+        // Non-blocking audit push
+      });
+    }
+
+    return snapshot;
+  };
+
+  // Commercial White-Label Property Setup, Room Inventory & Staff RBAC
+  const updatePropertyConfig = (patch: Partial<PropertyConfig>) => {
+    commitState((prev) => ({
+      ...prev,
+      propertyConfig: {
+        ...prev.propertyConfig,
+        ...patch,
+      },
+      liveEvents: pushEvent(
+        prev.liveEvents,
+        'Sync',
+        'Property Profile & Tax Settings Updated',
+        `${patch.hotelName ?? prev.propertyConfig.hotelName} · GSTIN ${
+          patch.gstin ?? prev.propertyConfig.gstin
+        } · By ${activeOperator.fullName}`
+      ),
+    }));
+  };
+
+  const addRoomToInventory = (
+    roomNumber: string,
+    floor: number,
+    categoryId: RoomCategoryId
+  ): { ok: boolean; error?: string } => {
+    const cleanNum = roomNumber.trim().toUpperCase();
+    if (!cleanNum || !/^[A-Z0-9-]{2,8}$/.test(cleanNum)) {
+      return { ok: false, error: 'Room number must be 2-8 alphanumeric characters (e.g. 105, 405).' };
+    }
+    if (state.rooms.some((r) => r.number.toUpperCase() === cleanNum)) {
+      return { ok: false, error: `Room ${cleanNum} already exists in property inventory.` };
+    }
+    commitState((prev) => ({
+      ...prev,
+      rooms: [
+        ...prev.rooms,
+        {
+          number: cleanNum,
+          floor: Math.max(1, Math.min(50, Math.round(floor))),
+          categoryId,
+          status: 'vacant_clean' as RoomStatus,
+          folioCharges: [],
+        },
+      ].sort((a, b) => a.floor - b.floor || a.number.localeCompare(b.number)),
+      housekeeping: [
+        ...prev.housekeeping,
+        {
+          roomNumber: cleanNum,
+          attendant: HOUSEKEEPING_ATTENDANTS[0],
+          priority: 'Normal',
+          cleanState: 'Inspected',
+          linenChanged: true,
+          minibarChecked: true,
+          amenitiesRestocked: true,
+          lastCleanedAt: 'Ready',
+        },
+      ],
+      liveEvents: pushEvent(
+        prev.liveEvents,
+        'Front Desk',
+        `New Room ${cleanNum} Added to Inventory`,
+        `Floor ${floor} · Added by ${activeOperator.fullName}`
+      ),
+    }));
+    return { ok: true };
+  };
+
+  const removeRoomFromInventory = (roomNumber: string): { ok: boolean; error?: string } => {
+    const target = state.rooms.find((r) => r.number === roomNumber);
+    if (!target) return { ok: false, error: 'Room not found.' };
+    if (target.status === 'occupied' || target.status === 'reserved') {
+      return {
+        ok: false,
+        error: `Cannot remove Room ${roomNumber} while it is ${target.status.toUpperCase()}.`,
+      };
+    }
+    if (state.rooms.length <= 1) {
+      return { ok: false, error: 'Property must retain at least 1 active room.' };
+    }
+    commitState((prev) => ({
+      ...prev,
+      rooms: prev.rooms.filter((r) => r.number !== roomNumber),
+      housekeeping: prev.housekeeping.filter((h) => h.roomNumber !== roomNumber),
+      liveEvents: pushEvent(
+        prev.liveEvents,
+        'Front Desk',
+        `Room ${roomNumber} Retired from Inventory`,
+        `Removed by ${activeOperator.fullName}`
+      ),
+    }));
+    return { ok: true };
+  };
+
+  const updateRoomCategoryTariff = (categoryId: RoomCategoryId, tariff: number) => {
+    if (tariff < 500) return;
+    commitState((prev) => ({
+      ...prev,
+      roomCategories: prev.roomCategories.map((c) =>
+        c.id === categoryId ? { ...c, tariff: Math.round(tariff) } : c
+      ),
+      ratePlans: prev.ratePlans.map((rp) =>
+        rp.categoryId === categoryId ? { ...rp, rackRate: Math.round(tariff) } : rp
+      ),
+      liveEvents: pushEvent(
+        prev.liveEvents,
+        'Channels',
+        'Category Rack Rate Updated',
+        `${categoryId} base tariff updated to ₹${Math.round(tariff)} by ${activeOperator.fullName}`
+      ),
+    }));
+  };
+
+  const addMenuItem = (input: Omit<MenuItem, 'id'>): { ok: boolean; error?: string } => {
+    const cleanName = input.name.trim();
+    if (cleanName.length < 2) {
+      return { ok: false, error: 'Dish name must be at least 2 characters.' };
+    }
+    if (!Number.isFinite(input.price) || input.price < 10) {
+      return { ok: false, error: 'Dish price must be at least ₹10.' };
+    }
+    const item: MenuItem = {
+      ...input,
+      id: `menu-${Date.now()}`,
+      name: cleanName,
+      price: Math.round(input.price),
+      prepMinutes: Math.max(2, Math.round(input.prepMinutes || 15)),
+      description: input.description.trim() || 'Prepared fresh in the hotel kitchen.',
+    };
+    commitState((prev) => ({
+      ...prev,
+      menuItems: [item, ...prev.menuItems],
+      liveEvents: pushEvent(
+        prev.liveEvents,
+        'POS / KDS',
+        `Menu Dish Added · ${cleanName}`,
+        `${input.category} · ₹${item.price} · Added by ${activeOperator.fullName}`
+      ),
+    }));
+    return { ok: true };
+  };
+
+  const updateMenuItemPrice = (itemId: string, price: number) => {
+    if (!Number.isFinite(price) || price < 10) return;
+    commitState((prev) => ({
+      ...prev,
+      menuItems: prev.menuItems.map((m) =>
+        m.id === itemId ? { ...m, price: Math.round(price) } : m
+      ),
+    }));
+  };
+
+  const removeMenuItem = (itemId: string) => {
+    commitState((prev) => ({
+      ...prev,
+      menuItems: prev.menuItems.filter((m) => m.id !== itemId),
+    }));
+  };
+
+  const addDiningTable = (
+    tableNumber: string,
+    seats: number,
+    zone: string
+  ): { ok: boolean; error?: string } => {
+    const cleanNum = tableNumber.trim().toUpperCase();
+    if (!cleanNum || !/^[A-Z0-9-]{2,8}$/.test(cleanNum)) {
+      return { ok: false, error: 'Table code must be 2-8 characters (e.g. T13, L4, VIP1).' };
+    }
+    if (state.tables.some((t) => t.id.toUpperCase() === cleanNum)) {
+      return { ok: false, error: `Table ${cleanNum} already exists.` };
+    }
+    const normalizedZone: 'Main Dining' | 'Brass Lounge' | 'Courtyard' =
+      zone === 'Brass Lounge' || zone === 'Courtyard' ? zone : 'Main Dining';
+
+    commitState((prev) => ({
+      ...prev,
+      tables: [
+        ...prev.tables,
+        {
+          id: cleanNum,
+          label: cleanNum,
+          seats: Math.max(2, Math.min(24, Math.round(seats || 4))),
+          status: 'available',
+          zone: normalizedZone,
+          activeKotIds: [],
+        },
+      ],
+      liveEvents: pushEvent(
+        prev.liveEvents,
+        'POS / KDS',
+        `Dining Table ${cleanNum} Added`,
+        `${Math.max(2, Math.round(seats || 4))} seats · ${normalizedZone}`
+      ),
+    }));
+    return { ok: true };
+  };
+
+  const removeDiningTable = (tableId: string): { ok: boolean; error?: string } => {
+    const target = state.tables.find((t) => t.id === tableId);
+    if (!target) return { ok: false, error: 'Table not found.' };
+    if (target.status !== 'available') {
+      return { ok: false, error: `Cannot remove Table ${target.label} while occupied.` };
+    }
+    if (state.tables.length <= 1) {
+      return { ok: false, error: 'Restaurant must retain at least 1 active dining table.' };
+    }
+    commitState((prev) => ({
+      ...prev,
+      tables: prev.tables.filter((t) => t.id !== tableId),
+    }));
+    return { ok: true };
+  };
+
+  const addStaffMember = (input: Omit<StaffMember, 'id' | 'lastActiveAt'>) => {
+    const newStaff: StaffMember = {
+      ...input,
+      id: `staff-${Date.now()}`,
+      lastActiveAt: nowTimeLabel(),
+    };
+    commitState((prev) => ({
+      ...prev,
+      staffMembers: [...prev.staffMembers, newStaff],
+      liveEvents: pushEvent(
+        prev.liveEvents,
+        'Sync',
+        `Staff Account Added · ${input.fullName}`,
+        `Role: ${input.role} (${input.department})`
+      ),
+    }));
+  };
+
+  const toggleStaffMemberActive = (staffId: string) => {
+    commitState((prev) => ({
+      ...prev,
+      staffMembers: prev.staffMembers.map((s) =>
+        s.id === staffId ? { ...s, active: !s.active } : s
+      ),
+    }));
+  };
+
+  const setActiveOperator = (staffId: string) => {
+    commitState((prev) => {
+      const target = prev.staffMembers.find((s) => s.id === staffId);
+      if (!target) return prev;
+      return {
+        ...prev,
+        activeOperatorId: staffId,
+        staffMembers: prev.staffMembers.map((s) =>
+          s.id === staffId ? { ...s, lastActiveAt: nowTimeLabel() } : s
+        ),
+      };
+    });
+  };
+
+  const closeCashierShift = (input: {
+    shiftName: CashierShiftRecord['shiftName'];
+    cashierName: string;
+    countedCash: number;
+    notes: string;
+  }): CashierShiftRecord => {
+    const summary = computeCashierShiftSummary(state.ledgerEntries, state.businessDate);
+    const counted = Math.max(0, Math.round(input.countedCash));
+    const variance = counted - summary.expectedCash;
+    const record: CashierShiftRecord = {
+      id: `cs-${Date.now()}`,
+      businessDate: state.businessDate,
+      shiftName: input.shiftName,
+      cashierName: input.cashierName.trim() || activeOperator.fullName,
+      closedAt: `${state.businessDate} ${nowTimeLabel()}`,
+      expectedCash: summary.expectedCash,
+      countedCash: counted,
+      cashVariance: variance,
+      upiTotal: summary.upiTotal,
+      cardTotal: summary.cardTotal,
+      bankTransferTotal: summary.bankTransferTotal,
+      corporateCreditTotal: summary.corporateCreditTotal,
+      grandCollection: summary.grandCollection,
+      notes: input.notes.trim() || 'Shift reconciled and handed over.',
+    };
+    commitState((prev) => ({
+      ...prev,
+      cashierShifts: [record, ...prev.cashierShifts],
+      liveEvents: pushEvent(
+        prev.liveEvents,
+        'Night Audit',
+        `${record.shiftName} Closed · ${record.cashierName}`,
+        `Cash Counted ₹${counted} · Variance ₹${variance} · Total Collections ₹${summary.grandCollection}`,
+        summary.grandCollection
+      ),
+    }));
+    return record;
+  };
+
+  const importPropertyBackup = (rawJson: string): { ok: boolean; error?: string } => {
+    try {
+      const parsed = JSON.parse(rawJson) as Partial<AurestaState>;
+      if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.rooms)) {
+        return { ok: false, error: 'Invalid backup file: missing hotel rooms array.' };
+      }
+      const hydrated = mergeWithInitialState(parsed);
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(hydrated));
+      setState(hydrated);
+      channelRef.current?.postMessage({ type: 'STATE_SYNC', payload: hydrated });
+      scheduleCloudPush(hydrated);
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'Could not parse JSON backup file.' };
+    }
+  };
+
+  const initializeBlankHotel = (config: Partial<PropertyConfig>) => {
+    const fresh = createBlankClientHotelState(config);
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
+    setState(fresh);
+    channelRef.current?.postMessage({ type: 'STATE_SYNC', payload: fresh });
+    scheduleCloudPush(fresh);
+  };
+
+  // WhatsApp & Sync
   const updateWhatsAppNumbers = (ownerPhone: string, receptionPhone: string) => {
     commitState((prev) => ({
       ...prev,
@@ -735,7 +2908,7 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
         prev.liveEvents,
         'Sync',
         'Live Server Heartbeat Broadcast',
-        'Verified BroadcastChannel & localStorage persistence across active terminals'
+        'Verified BroadcastChannel & Cloud/Local persistence across active terminals'
       ),
     }));
   };
@@ -745,29 +2918,91 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
     setState(fresh);
     channelRef.current?.postMessage({ type: 'STATE_SYNC', payload: fresh });
+    scheduleCloudPush(fresh);
   };
 
   return (
     <AurestaContext.Provider
       value={{
         state,
+        activeOperator,
         syncStatus,
         connectedTabsHint,
+        cloudUser,
+        authReady,
+        cloudSyncState,
+        cloudError,
+        isOnline,
+        pendingCloudModules,
+        lastCloudLatencyMs,
+        lastCloudWriteCount,
+        remoteSyncBanner,
+        dismissRemoteSyncBanner,
+        localDbStats,
+        localCheckpoints,
+        createLocalCheckpoint,
+        restoreLocalCheckpoint,
+        removeLocalCheckpoint,
+        lockPersistentStorage,
+        refreshLocalDbDiagnostics,
+        signInCloud,
+        signOutCloud,
+        syncNowToCloud,
+        pullFromCloud,
         whatsappModal,
         openWhatsAppModal,
         closeWhatsAppModal,
         recordWhatsAppDispatch,
+        updatePropertyConfig,
+        addRoomToInventory,
+        removeRoomFromInventory,
+        updateRoomCategoryTariff,
+        addMenuItem,
+        updateMenuItemPrice,
+        removeMenuItem,
+        addDiningTable,
+        removeDiningTable,
+        addStaffMember,
+        toggleStaffMemberActive,
+        setActiveOperator,
+        importPropertyBackup,
+        initializeBlankHotel,
         createRoomBooking,
+        createFrontDeskReservation,
         updateRoomStatus,
         checkInRoom,
         postCustomRoomCharge,
+        recordRoomAdvance,
+        transferRoom,
+        extendRoomStay,
+        applyRoomDiscount,
         checkoutRoom,
+        settleRoomCheckout,
+        updateHousekeepingRecord,
+        createMaintenanceTicket,
+        updateMaintenanceTicketStatus,
+        addLostFoundItem,
+        updateLostFoundStatus,
         fireKotOrder,
         advanceKotStatus,
         settleKotOrder,
+        toggleOtaChannel,
+        updateRatePlan,
+        pushRatesToChannels,
+        simulateOtaBooking,
         createBanquetEvent,
         recordBanquetPayment,
         updateInventoryStock,
+        addInventoryItem,
+        addVendor,
+        createPurchaseOrder,
+        updatePoStatus,
+        receivePurchaseOrderGrn,
+        upsertGuestProfile,
+        addCorporateAccount,
+        addLedgerEntry,
+        closeCashierShift,
+        runNightAudit,
         updateWhatsAppNumbers,
         toggleWhatsAppTrigger,
         broadcastSyncPing,
