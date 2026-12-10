@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import {
-  AlertCircle,
   BookOpen,
   CheckCircle2,
   Download,
@@ -18,14 +17,12 @@ import {
 } from '../../types/hotel';
 import { useAurestaStore } from '../../store/useAurestaStore';
 import {
-  advanceBusinessDate,
-  calculateAdrAndRevpar,
   calculateGstLiabilitySummary,
   computeCashierShiftSummary,
   formatINR,
   generateLedgerCsv,
-  getRoomGstRate,
 } from '../../utils/hotelLogic';
+import { NightAuditSummaryPanel } from './NightAuditSummaryPanel';
 
 const LEDGER_CATEGORIES: LedgerEntry['category'][] = [
   'Room Revenue',
@@ -39,15 +36,10 @@ const LEDGER_CATEGORIES: LedgerEntry['category'][] = [
 ];
 
 export function NightAuditFinance() {
-  const { state, activeOperator, addLedgerEntry, closeCashierShift, runNightAudit } =
-    useAurestaStore();
+  const { state, activeOperator, addLedgerEntry, closeCashierShift } = useAurestaStore();
   const prop = state.propertyConfig;
 
   const [tab, setTab] = useState<'audit' | 'cashier' | 'ledger' | 'gst'>('audit');
-  const [auditorName, setAuditorName] = useState(
-    `${activeOperator.fullName} · ${activeOperator.role}`
-  );
-  const [auditNotes, setAuditNotes] = useState('');
   const [auditSuccess, setAuditSuccess] = useState<string | null>(null);
 
   // Cashier Shift Handover Form
@@ -64,27 +56,6 @@ export function NightAuditFinance() {
   const [vBase, setVBase] = useState('');
   const [vGstRate, setVGstRate] = useState(18);
   const [ledgerFilter, setLedgerFilter] = useState<'All' | LedgerEntryType>('All');
-
-  const preAuditStats = useMemo(() => {
-    const occupiedRooms = state.rooms.filter((r) => r.status === 'occupied' && r.currentGuest);
-    const pendingArrivals = state.rooms.filter((r) => r.status === 'reserved');
-    const unsettledKots = state.kots.filter((k) => !k.settled);
-    const { adr, revpar, nightlyTariffSum } = calculateAdrAndRevpar(state.rooms);
-    let projectedGst = 0;
-    for (const r of occupiedRooms) {
-      const rate = r.currentGuest?.nightlyRate ?? 0;
-      projectedGst += Math.round((rate * getRoomGstRate(rate, prop.roomGstThreshold)) / 100);
-    }
-    return {
-      occupiedRooms,
-      pendingArrivals,
-      unsettledKots,
-      adr,
-      revpar,
-      nightlyTariffSum,
-      projectedGst,
-    };
-  }, [state.rooms, state.kots, prop.roomGstThreshold]);
 
   const financeTotals = useMemo(() => {
     const income = state.ledgerEntries
@@ -119,16 +90,6 @@ export function NightAuditFinance() {
         : state.ledgerEntries.filter((e) => e.type === ledgerFilter),
     [state.ledgerEntries, ledgerFilter]
   );
-
-  const handleRunAudit = () => {
-    const prevDate = state.businessDate;
-    const snap = runNightAudit(auditorName, auditNotes);
-    const nextDate = advanceBusinessDate(prevDate, 1);
-    setAuditSuccess(
-      `Night Audit Completed for ${snap.businessDate}: Auto-posted ${formatINR(snap.roomTariffPosted + snap.totalGstCollected)} across ${snap.occupiedRooms} occupied suites & rolled Business Date to ${nextDate}.`
-    );
-    setAuditNotes('');
-  };
 
   const handleCloseCashierShift = (e: React.FormEvent) => {
     e.preventDefault();
@@ -208,7 +169,7 @@ export function NightAuditFinance() {
             }`}
           >
             <Moon className="w-3.5 h-3.5" />
-            Night Audit
+            Night Audit Summary
           </button>
           <button
             type="button"
@@ -295,180 +256,12 @@ export function NightAuditFinance() {
         </div>
       </div>
 
-      {/* TAB 1: AUTOMATED NIGHT AUDIT WIZARD */}
+      {/* TAB 1: AUTOMATIC NIGHT AUDIT SUMMARY (ROOMS + POS SALES + TAX CLOSEOUT) */}
       {tab === 'audit' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          <div className="lg:col-span-7 bg-[#141416] border border-[#C8A24A]/30 p-6 space-y-5">
-            <div className="flex items-center justify-between border-b border-white/10 pb-4">
-              <div>
-                <p className="text-[10px] uppercase tracking-[0.22em] text-[#C8A24A]">
-                  End-of-Day Business Rollover
-                </p>
-                <h3 className="font-serif text-2xl text-[#F8F5F0] mt-0.5">
-                  Pre-Audit Checklist · {state.businessDate} → {advanceBusinessDate(state.businessDate, 1)}
-                </h3>
-              </div>
-              <Moon className="w-6 h-6 text-[#C8A24A]" />
-            </div>
-
-            {/* 4 Pre-Audit Verification Checks */}
-            <div className="space-y-3 text-xs">
-              <div className="p-3.5 bg-[#0A0A0B] border border-white/10 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <div>
-                    <p className="text-[#F8F5F0] font-medium">
-                      Occupied Room Tariff Auto-Posting ({preAuditStats.occupiedRooms.length} Suites)
-                    </p>
-                    <p className="text-[#F8F5F0]/50">
-                      Posts nightly room rate + Indian GST slab (12%/18%) to every active folio
-                    </p>
-                  </div>
-                </div>
-                <span className="font-mono text-[#E6CA7E] tabular-nums shrink-0">
-                  {formatINR(preAuditStats.nightlyTariffSum + preAuditStats.projectedGst)}
-                </span>
-              </div>
-
-              <div className="p-3.5 bg-[#0A0A0B] border border-white/10 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <AlertCircle
-                    className={`w-4 h-4 shrink-0 ${
-                      preAuditStats.pendingArrivals.length > 0 ? 'text-amber-400' : 'text-emerald-400'
-                    }`}
-                  />
-                  <div>
-                    <p className="text-[#F8F5F0] font-medium">
-                      Pending Arrivals Verification
-                    </p>
-                    <p className="text-[#F8F5F0]/50">
-                      Reserved rooms awaiting guest check-in or no-show review
-                    </p>
-                  </div>
-                </div>
-                <span className="font-mono text-[#F8F5F0] tabular-nums">
-                  {preAuditStats.pendingArrivals.length} Reserved
-                </span>
-              </div>
-
-              <div className="p-3.5 bg-[#0A0A0B] border border-white/10 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <AlertCircle
-                    className={`w-4 h-4 shrink-0 ${
-                      preAuditStats.unsettledKots.length > 0 ? 'text-amber-400' : 'text-emerald-400'
-                    }`}
-                  />
-                  <div>
-                    <p className="text-[#F8F5F0] font-medium">
-                      POS &amp; In-Room Dining Open KOT Check
-                    </p>
-                    <p className="text-[#F8F5F0]/50">
-                      Unsettled restaurant/lounge tickets carried forward cleanly
-                    </p>
-                  </div>
-                </div>
-                <span className="font-mono text-[#F8F5F0] tabular-nums">
-                  {preAuditStats.unsettledKots.length} Open
-                </span>
-              </div>
-
-              <div className="p-3.5 bg-[#0A0A0B] border border-white/10 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <div>
-                    <p className="text-[#F8F5F0] font-medium">
-                      Daily Hospitality KPI Trial Balance
-                    </p>
-                    <p className="text-[#F8F5F0]/50">
-                      ADR {formatINR(preAuditStats.adr)} · RevPAR {formatINR(preAuditStats.revpar)}
-                    </p>
-                  </div>
-                </div>
-                <span className="font-mono text-emerald-400">BALANCED</span>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs pt-2">
-              <div>
-                <label className="block text-[#F8F5F0]/65 mb-1">Duty Night Auditor</label>
-                <input
-                  type="text"
-                  value={auditorName}
-                  onChange={(e) => setAuditorName(e.target.value)}
-                  className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
-                />
-              </div>
-              <div>
-                <label className="block text-[#F8F5F0]/65 mb-1">Closing Shift Remarks</label>
-                <input
-                  type="text"
-                  placeholder="Optional handover notes for morning desk..."
-                  value={auditNotes}
-                  onChange={(e) => setAuditNotes(e.target.value)}
-                  className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
-                />
-              </div>
-            </div>
-
-            <button
-              type="button"
-              data-testid="run-night-audit-btn"
-              onClick={handleRunAudit}
-              className="w-full py-3.5 bg-[#C8A24A] text-[#0A0A0B] hover:bg-[#E6CA7E] transition-colors text-xs font-semibold uppercase tracking-[0.16em]"
-            >
-              Run Night Audit &amp; Roll Business Date to {advanceBusinessDate(state.businessDate, 1)}
-            </button>
-          </div>
-
-          {/* Historical Night Audit Snapshots */}
-          <div className="lg:col-span-5 bg-[#141416] border border-white/10 p-6 space-y-4">
-            <div className="border-b border-white/10 pb-3">
-              <p className="text-[10px] uppercase tracking-[0.2em] text-[#E6CA7E]">
-                Immutable Audit Archive
-              </p>
-              <h3 className="font-serif text-xl text-[#F8F5F0] mt-0.5">
-                Completed Night Audits ({state.nightAudits.length})
-              </h3>
-            </div>
-
-            <div className="space-y-3 max-h-[420px] overflow-y-auto pr-1">
-              {state.nightAudits.map((snap) => (
-                <div
-                  key={snap.id}
-                  className="p-4 bg-[#0A0A0B] border border-[#C8A24A]/20 space-y-2 text-xs"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono font-semibold text-[#C8A24A]">
-                      Business Date: {snap.businessDate}
-                    </span>
-                    <span className="text-[10px] text-[#F8F5F0]/50">{snap.executedAt}</span>
-                  </div>
-                  <div className="grid grid-cols-3 gap-2 pt-1 tabular-nums">
-                    <div>
-                      <span className="text-[10px] text-[#F8F5F0]/50 block">Occupancy</span>
-                      <span className="font-mono text-[#F8F5F0]">{snap.occupancyPct}%</span>
-                    </div>
-                    <div>
-                      <span className="text-[10px] text-[#F8F5F0]/50 block">ADR / RevPAR</span>
-                      <span className="font-mono text-[#F8F5F0]">
-                        {formatINR(snap.adr)} / {formatINR(snap.revpar)}
-                      </span>
-                    </div>
-                    <div className="text-right">
-                      <span className="text-[10px] text-[#F8F5F0]/50 block">Tariff Posted</span>
-                      <span className="font-mono text-emerald-400">
-                        {formatINR(snap.roomTariffPosted)}
-                      </span>
-                    </div>
-                  </div>
-                  <p className="text-[11px] text-[#F8F5F0]/55 pt-1 border-t border-white/10">
-                    {snap.executedBy} — {snap.notes}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
+        <NightAuditSummaryPanel
+          contextModule="finance"
+          onAuditCompleted={(msg) => setAuditSuccess(msg)}
+        />
       )}
 
       {/* TAB 2: CASHIER SHIFT HANDOVER & CASH DRAWER RECONCILIATION */}

@@ -7,6 +7,9 @@ import {
   CalendarDays,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Compass,
   Flame,
   Globe,
   Layers,
@@ -15,6 +18,7 @@ import {
   Search,
   Sparkles,
   Users,
+  UtensilsCrossed,
   X,
 } from 'lucide-react';
 import { LiveEvent, OSModule, RoomStatus } from '../../types/hotel';
@@ -24,6 +28,7 @@ import {
   calculateRoomFolioSummary,
   formatINR,
 } from '../../utils/hotelLogic';
+import { buildDailyNightAuditSummary } from '../../utils/nightAuditEngine';
 
 interface CommandDashboardProps {
   onNavigateModule: (mod: OSModule) => void;
@@ -71,6 +76,7 @@ const STREAM_FILTERS: ('All' | LiveEvent['module'])[] = [
   'Front Desk',
   'Housekeeping',
   'POS / KDS',
+  'QR Concierge',
   'Channels',
   'Procurement',
   'Banquet',
@@ -122,8 +128,16 @@ export function CommandDashboard({ onNavigateModule }: CommandDashboardProps) {
   const [roomFilter, setRoomFilter] = useState<'all' | RoomStatus>('all');
   const [selectedRoomNumber, setSelectedRoomNumber] = useState<string | null>(null);
   const [actionToast, setActionToast] = useState<string | null>(null);
+  const [guideExpanded, setGuideExpanded] = useState(true);
 
   const kpis = useMemo(() => calculateDashboardKpis(state, state.businessDate), [state]);
+
+  const nightAuditPreview = useMemo(() => buildDailyNightAuditSummary(state, true), [state]);
+
+  const vacantCleanCount = useMemo(
+    () => state.rooms.filter((r) => r.status === 'vacant_clean').length,
+    [state.rooms]
+  );
 
   const activeChannelsCount = useMemo(
     () => state.channels.filter((c) => c.active && !c.stopSell).length,
@@ -327,6 +341,129 @@ export function CommandDashboard({ onNavigateModule }: CommandDashboardProps) {
           ))}
         </div>
       )}
+
+      {/* Plain-English 4-Step Daily Hotel Guide (Manage Everything in Minutes) */}
+      <div
+        data-testid="erp-daily-routine-guide"
+        className="erp-panel border border-white/10 bg-[#0E0E12]"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-white/10">
+          <div className="flex items-center gap-2.5">
+            <Compass className="w-4 h-4 text-[#C8A24A] shrink-0" />
+            <div>
+              <p className="text-xs font-medium text-[#F6F2EA]">
+                Daily Hotel Routine &mdash; 4 Simple Steps to Run Today
+              </p>
+              <p className="text-[11px] text-[#F6F2EA]/52">
+                Pick any step below to jump straight to that desk. Anyone on your team can follow this in minutes.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            data-testid="erp-daily-guide-toggle"
+            onClick={() => setGuideExpanded((v) => !v)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#141418] border border-white/12 text-[11px] text-[#F6F2EA]/75 hover:text-[#E6CA7E] hover:border-[#C8A24A]/45 transition-colors whitespace-nowrap"
+          >
+            {guideExpanded ? (
+              <>
+                Hide guide <ChevronUp className="w-3.5 h-3.5" />
+              </>
+            ) : (
+              <>
+                Show daily guide <ChevronDown className="w-3.5 h-3.5" />
+              </>
+            )}
+          </button>
+        </div>
+
+        {guideExpanded && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-white/10">
+            {[
+              {
+                step: '1',
+                title: 'Check Guests In or Out',
+                desc: 'Pick a room, add guest details & print their bill.',
+                stat: `${kpis.occupiedCount} occupied · ${vacantCleanCount} ready`,
+                action: 'Open Rooms',
+                icon: BedDouble,
+                target: 'rooms' as OSModule,
+              },
+              {
+                step: '2',
+                title: 'Clean & Ready Rooms',
+                desc: 'Mark dirty rooms clean or log quick repairs.',
+                stat:
+                  kpis.dirtyRoomsCount > 0
+                    ? `${kpis.dirtyRoomsCount} waiting to clean`
+                    : 'All rooms spotless',
+                action: 'Open Cleaning',
+                icon: Sparkles,
+                target: 'housekeeping' as OSModule,
+              },
+              {
+                step: '3',
+                title: 'Take Food & Room Orders',
+                desc: 'Send orders to kitchen & add straight to room bill.',
+                stat:
+                  kpis.pendingKotCount > 0
+                    ? `${kpis.pendingKotCount} open orders`
+                    : 'No open orders',
+                action: 'Open POS',
+                icon: UtensilsCrossed,
+                target: 'pos' as OSModule,
+              },
+              {
+                step: '4',
+                title: 'Close Today (Night Audit)',
+                desc: 'Auto-total room rent, food sales & GST in 1 click.',
+                stat: `${formatINR(nightAuditPreview.grandTotalCloseout)} ready to close`,
+                action: 'Open Night Audit',
+                icon: Moon,
+                target: 'finance' as OSModule,
+              },
+            ].map((item) => {
+              const StepIcon = item.icon;
+              return (
+                <button
+                  key={item.step}
+                  type="button"
+                  data-testid={`erp-routine-step-${item.step}`}
+                  onClick={() => onNavigateModule(item.target)}
+                  className="text-left p-4 hover:bg-white/[0.035] transition-colors group flex flex-col justify-between gap-3"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-2">
+                        <span className="w-5 h-5 inline-flex items-center justify-center bg-[#C8A24A]/18 border border-[#C8A24A]/45 text-[#E6CA7E] font-mono text-[11px] font-semibold">
+                          {item.step}
+                        </span>
+                        <StepIcon className="w-3.5 h-3.5 text-[#C8A24A]/85" />
+                      </span>
+                      <ArrowUpRight className="w-3.5 h-3.5 text-[#F6F2EA]/35 group-hover:text-[#E6CA7E] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all" />
+                    </div>
+                    <p className="text-sm font-medium text-[#F6F2EA] mt-2.5 group-hover:text-[#E6CA7E] transition-colors">
+                      {item.title}
+                    </p>
+                    <p className="text-[11px] text-[#F6F2EA]/58 mt-1 leading-relaxed">
+                      {item.desc}
+                    </p>
+                  </div>
+
+                  <div className="pt-2.5 border-t border-white/[0.07] flex items-center justify-between gap-2">
+                    <span className="font-mono text-[11px] text-[#E6CA7E] tabular-nums truncate">
+                      {item.stat}
+                    </span>
+                    <span className="text-[10px] uppercase tracking-[0.14em] text-[#F6F2EA]/55 group-hover:text-[#F6F2EA] shrink-0 whitespace-nowrap">
+                      {item.action}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
 
       {/* Unified Architectural Manager's Flash KPI Ribbon (6 Key Hospitality Metrics) */}
       <div className="erp-panel border-t-2 border-t-[#C8A24A] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 divide-y sm:divide-y-0 lg:divide-x divide-white/10">

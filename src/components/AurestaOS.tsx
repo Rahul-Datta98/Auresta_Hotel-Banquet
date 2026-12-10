@@ -11,6 +11,7 @@ import {
   ExternalLink,
   Globe,
   Keyboard,
+  KeyRound,
   LayoutDashboard,
   Lock,
   LogOut,
@@ -23,6 +24,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
+  QrCode,
   RefreshCw,
   Search,
   Settings,
@@ -37,11 +39,13 @@ import {
 import { OSModule, StaffRole } from '../types/hotel';
 import { useAurestaStore } from '../store/useAurestaStore';
 import { useSecurityStore } from '../store/useSecurityStore';
+import { TEMP_STAGING_ADMIN } from '../lib/securityEngine';
 import { canRoleAccessModule, formatINR, ROLE_MODULE_ACCESS } from '../utils/hotelLogic';
 import { AurestaCrest } from './AurestaLogo';
 import { CommandDashboard } from './os/CommandDashboard';
 import { WindowsInstallButton } from './os/WindowsDesktopModal';
 import { AdminAuthGate } from './os/AdminAuthGate';
+import { ClientHandoverModal } from './os/ClientHandoverModal';
 
 // Lazy-loaded department modules for instant initial ERP render & silky 24x7 switching
 const RoomRackPMS = lazy(() =>
@@ -52,6 +56,9 @@ const HousekeepingModule = lazy(() =>
 );
 const RestaurantPosKds = lazy(() =>
   import('./os/RestaurantPosKds').then((m) => ({ default: m.RestaurantPosKds }))
+);
+const QrConciergeHub = lazy(() =>
+  import('./os/QrConciergeHub').then((m) => ({ default: m.QrConciergeHub }))
 );
 const ChannelManager = lazy(() =>
   import('./os/ChannelManager').then((m) => ({ default: m.ChannelManager }))
@@ -79,11 +86,13 @@ interface AurestaOSProps {
   activeModule: OSModule;
   onSelectModule: (mod: OSModule) => void;
   onSwitchToGuest?: () => void;
+  onOpenRoomQr?: (roomNumber: string) => void;
 }
 
 interface SidebarModuleItem {
   id: OSModule;
   label: string;
+  plainHelp: string;
   department: string;
   shortcut: string;
   keywords: string;
@@ -97,6 +106,7 @@ const SIDEBAR_GROUPS: { group: string; items: SidebarModuleItem[] }[] = [
       {
         id: 'dashboard',
         label: 'Command Center',
+        plainHelp: "Today's live overview",
         department: 'Executive',
         shortcut: '1',
         keywords: 'kpi flash overview revenue adr revpar',
@@ -105,14 +115,16 @@ const SIDEBAR_GROUPS: { group: string; items: SidebarModuleItem[] }[] = [
       {
         id: 'rooms',
         label: 'Front Office PMS',
+        plainHelp: 'Rooms, check-in & bills',
         department: 'Front Desk',
         shortcut: '2',
-        keywords: 'rooms walkin checkin checkout folio invoice kyc',
+        keywords: 'rooms walkin checkin checkout folio invoice kyc night audit',
         icon: BedDouble,
       },
       {
         id: 'housekeeping',
         label: 'Housekeeping & MEP',
+        plainHelp: 'Cleaning & repairs',
         department: 'Operations',
         shortcut: '3',
         keywords: 'dirty clean maintenance tickets lost found',
@@ -121,6 +133,7 @@ const SIDEBAR_GROUPS: { group: string; items: SidebarModuleItem[] }[] = [
       {
         id: 'channels',
         label: 'Channel Manager',
+        plainHelp: 'Online bookings & rates',
         department: 'Distribution',
         shortcut: '4',
         keywords: 'ota makemytrip booking rate plan bar stop sell',
@@ -134,14 +147,25 @@ const SIDEBAR_GROUPS: { group: string; items: SidebarModuleItem[] }[] = [
       {
         id: 'pos',
         label: 'POS & Kitchen KDS',
+        plainHelp: 'Food orders & kitchen',
         department: 'Food & Beverage',
         shortcut: '5',
         keywords: 'restaurant dining tables menu kot order lounge ird',
         icon: UtensilsCrossed,
       },
       {
+        id: 'concierge',
+        label: 'QR Room Concierge',
+        plainHelp: 'QR menus & room requests',
+        department: 'In-Room QR',
+        shortcut: 'Q',
+        keywords: 'qr code in-room dining concierge towels butler tent card',
+        icon: QrCode,
+      },
+      {
         id: 'banquet',
         label: 'Banquet & BEO',
+        plainHelp: 'Hall & event bookings',
         department: 'Events & MICE',
         shortcut: '6',
         keywords: 'wedding hall catering calendar prospectus contract',
@@ -150,6 +174,7 @@ const SIDEBAR_GROUPS: { group: string; items: SidebarModuleItem[] }[] = [
       {
         id: 'crm',
         label: 'Guest CRM & B2B',
+        plainHelp: 'Guests & companies',
         department: 'Relations',
         shortcut: '7',
         keywords: 'vip profiles corporate credit company ar',
@@ -163,14 +188,16 @@ const SIDEBAR_GROUPS: { group: string; items: SidebarModuleItem[] }[] = [
       {
         id: 'finance',
         label: 'Night Audit & GST',
+        plainHelp: 'Daily close, cash & tax',
         department: 'Accounting',
         shortcut: '8',
-        keywords: 'ledger vouchers cashier shift gst gstr tally csv',
+        keywords: 'ledger vouchers cashier shift gst gstr tally csv night audit',
         icon: Moon,
       },
       {
         id: 'inventory',
         label: 'Stores & GRN',
+        plainHelp: 'Stock & supplier bills',
         department: 'Procurement',
         shortcut: '9',
         keywords: 'stock purchase order vendors supplier reorder',
@@ -184,6 +211,7 @@ const SIDEBAR_GROUPS: { group: string; items: SidebarModuleItem[] }[] = [
       {
         id: 'whatsapp',
         label: 'WhatsApp Desk',
+        plainHelp: 'Guest messages & alerts',
         department: 'Messaging',
         shortcut: 'W',
         keywords: 'alerts automation receipts daily pnl',
@@ -192,6 +220,7 @@ const SIDEBAR_GROUPS: { group: string; items: SidebarModuleItem[] }[] = [
       {
         id: 'settings',
         label: 'Admin Control Panel',
+        plainHelp: 'Hotel setup & staff',
         department: 'Administration',
         shortcut: '0',
         keywords: 'setup property gstin menu tables rooms staff firebase hostinger backup',
@@ -234,7 +263,12 @@ function ModuleLoadingSkeleton() {
   );
 }
 
-export function AurestaOS({ activeModule, onSelectModule, onSwitchToGuest }: AurestaOSProps) {
+export function AurestaOS({
+  activeModule,
+  onSelectModule,
+  onSwitchToGuest,
+  onOpenRoomQr,
+}: AurestaOSProps) {
   const {
     state,
     activeOperator,
@@ -251,6 +285,7 @@ export function AurestaOS({ activeModule, onSelectModule, onSwitchToGuest }: Aur
 
   const {
     session,
+    isUsingTemporaryDemoAdmin,
     sessionIdleSecondsLeft,
     lockErpSession,
     signOutErpSession,
@@ -263,6 +298,8 @@ export function AurestaOS({ activeModule, onSelectModule, onSwitchToGuest }: Aur
   const [paletteIndex, setPaletteIndex] = useState(0);
   const [quickActionOpen, setQuickActionOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [handoverModalOpen, setHandoverModalOpen] = useState(false);
+  const [handoverRotatedNotice, setHandoverRotatedNotice] = useState<string | null>(null);
   const [compactDensity, setCompactDensity] = useState<boolean>(() => {
     try {
       return window.localStorage.getItem(DENSITY_STORAGE_KEY) === 'compact';
@@ -379,12 +416,20 @@ export function AurestaOS({ activeModule, onSelectModule, onSwitchToGuest }: Aur
     const openMaint = state.maintenanceTickets.filter((t) => t.status !== 'Resolved').length;
     const lowStock = state.inventory.filter((i) => i.stock <= i.reorderLevel).length;
     const dirtyRooms = state.rooms.filter((r) => r.status === 'housekeeping').length;
+    const openQrRequests = state.conciergeRequests.filter((r) => r.status !== 'Completed').length;
+    const activeQrKots = state.kots.filter(
+      (k) =>
+        !k.settled &&
+        k.status !== 'served' &&
+        (k.orderSource === 'Room QR' || k.captain === 'Guest QR Order')
+    ).length;
     return {
       pos: pendingKots,
-      housekeeping: openMaint + dirtyRooms,
+      concierge: openQrRequests + activeQrKots,
+      housekeeping: openMaint + dirtyRooms + openQrRequests,
       inventory: lowStock,
     } as Partial<Record<OSModule, number>>;
-  }, [state.kots, state.maintenanceTickets, state.inventory, state.rooms]);
+  }, [state.kots, state.maintenanceTickets, state.inventory, state.rooms, state.conciergeRequests]);
 
   const hasAccess = canRoleAccessModule(activeOperator.role, activeModule);
   const activeMeta = ALL_MODULES.find((m) => m.id === activeModule) ?? ALL_MODULES[0];
@@ -630,16 +675,16 @@ export function AurestaOS({ activeModule, onSelectModule, onSwitchToGuest }: Aur
                 <button
                   key={mod.id}
                   type="button"
-                  title={compact ? `${mod.label} (Alt+${mod.shortcut})` : undefined}
+                  title={compact ? `${mod.label} — ${mod.plainHelp} (Alt+${mod.shortcut})` : undefined}
                   data-testid={`erp-nav-${mod.id}`}
                   onClick={() => handleSelectNav(mod.id)}
                   className={`relative w-full flex items-center ${
-                    compact ? 'justify-center px-2' : 'justify-between px-2.5'
-                  } py-2 text-xs transition-colors whitespace-nowrap group ${
+                    compact ? 'justify-center px-2 py-2.5' : 'justify-between px-2.5 py-2'
+                  } text-left transition-colors group ${
                     active
                       ? 'text-[#08080A] font-semibold'
                       : permitted
-                      ? 'text-[#F6F2EA]/78 hover:text-[#F6F2EA] hover:bg-white/[0.04]'
+                      ? 'text-[#F6F2EA]/82 hover:text-[#F6F2EA] hover:bg-white/[0.04]'
                       : 'text-[#F6F2EA]/35 hover:bg-white/[0.02]'
                   }`}
                 >
@@ -660,11 +705,24 @@ export function AurestaOS({ activeModule, onSelectModule, onSwitchToGuest }: Aur
                     ) : (
                       <Lock className="w-3.5 h-3.5 shrink-0 opacity-70" />
                     )}
-                    {!compact && <span className="truncate">{mod.label}</span>}
+                    {!compact && (
+                      <span className="min-w-0 flex flex-col">
+                        <span className="text-xs leading-tight truncate">{mod.label}</span>
+                        <span
+                          className={`text-[10px] leading-tight truncate mt-0.5 ${
+                            active
+                              ? 'text-[#08080A]/75 font-medium'
+                              : 'text-[#F6F2EA]/42 group-hover:text-[#F6F2EA]/68 font-normal'
+                          }`}
+                        >
+                          {mod.plainHelp}
+                        </span>
+                      </span>
+                    )}
                   </span>
                   {!compact && typeof count === 'number' && count > 0 && permitted && (
                     <span
-                      className={`relative z-10 font-mono text-[10px] px-1.5 py-0.5 tabular-nums ${
+                      className={`relative z-10 font-mono text-[10px] px-1.5 py-0.5 tabular-nums shrink-0 ${
                         active ? 'bg-[#08080A]/20 text-[#08080A] font-bold' : 'text-[#E6CA7E]'
                       }`}
                     >
@@ -1015,6 +1073,59 @@ export function AurestaOS({ activeModule, onSelectModule, onSwitchToGuest }: Aur
           </div>
         </header>
 
+        {/* Pre-Handover Reminder Banner when Temporary Staging Admin ID is Active */}
+        {isUsingTemporaryDemoAdmin && (
+          <div
+            role="status"
+            data-testid="demo-handover-reminder-banner"
+            className="bg-amber-950/45 border-b border-amber-500/35 px-4 sm:px-6 lg:px-8 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-100"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <KeyRound className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              <span className="truncate">
+                <strong className="text-amber-300">Client Handover Reminder:</strong> Temporary
+                admin ID{' '}
+                <span className="font-mono text-amber-200">{TEMP_STAGING_ADMIN.username}</span> &amp;
+                one-click login are active. Change ID &amp; password before delivering to client.
+              </span>
+            </div>
+            <button
+              type="button"
+              data-testid="open-handover-rotate-btn"
+              onClick={() => setHandoverModalOpen(true)}
+              className="px-3 py-1 bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/45 text-amber-200 hover:text-white text-[10px] font-semibold uppercase tracking-[0.14em] transition-colors whitespace-nowrap shrink-0"
+            >
+              Set Client ID &amp; Password
+            </button>
+          </div>
+        )}
+
+        {/* Confirmation Banner once Client Production Credentials Replace Dummy Staging Login */}
+        {handoverRotatedNotice && (
+          <div
+            role="status"
+            data-testid="handover-rotated-success-banner"
+            className="bg-emerald-950/50 border-b border-emerald-500/40 px-4 sm:px-6 lg:px-8 py-2 flex items-center justify-between gap-3 text-xs text-emerald-100"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <span className="truncate">
+                Production credentials saved for{' '}
+                <strong className="font-mono text-emerald-300">{handoverRotatedNotice}</strong>.
+                One-click staging login has been permanently disabled.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setHandoverRotatedNotice(null)}
+              aria-label="Dismiss credential update confirmation"
+              className="p-1 text-emerald-200/70 hover:text-white"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
         {/* PWA Offline Continuity Banner */}
         {!isOnline && (
           <div
@@ -1102,6 +1213,12 @@ export function AurestaOS({ activeModule, onSelectModule, onSwitchToGuest }: Aur
                   {activeModule === 'rooms' && <RoomRackPMS />}
                   {activeModule === 'housekeeping' && <HousekeepingModule />}
                   {activeModule === 'pos' && <RestaurantPosKds />}
+                  {activeModule === 'concierge' && (
+                    <QrConciergeHub
+                      onNavigateModule={onSelectModule}
+                      onPreviewRoomQr={onOpenRoomQr}
+                    />
+                  )}
                   {activeModule === 'channels' && <ChannelManager />}
                   {activeModule === 'inventory' && <MaterialsProcurement />}
                   {activeModule === 'banquet' && <BanquetManager />}
@@ -1356,6 +1473,12 @@ export function AurestaOS({ activeModule, onSelectModule, onSwitchToGuest }: Aur
           </motion.div>
         )}
       </AnimatePresence>
+      {/* Client Handover Admin Credential Rotation Modal */}
+      <ClientHandoverModal
+        open={handoverModalOpen}
+        onClose={() => setHandoverModalOpen(false)}
+        onRotated={(newUser) => setHandoverRotatedNotice(newUser)}
+      />
     </div>
   );
 }

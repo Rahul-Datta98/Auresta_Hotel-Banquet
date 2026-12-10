@@ -1,10 +1,11 @@
-export type AppMode = 'guest' | 'os';
+export type AppMode = 'guest' | 'os' | 'room-qr';
 
 export type OSModule =
   | 'dashboard'
   | 'rooms'
   | 'housekeeping'
   | 'pos'
+  | 'concierge'
   | 'channels'
   | 'inventory'
   | 'banquet'
@@ -167,6 +168,7 @@ export interface KOTTicket {
   total: number;
   settled: boolean;
   paymentMethod?: PaymentMethod;
+  orderSource?: 'POS Terminal' | 'Room QR';
 }
 
 export interface DiningTable {
@@ -265,6 +267,37 @@ export interface LostFoundItem {
   guestName?: string;
   status: 'Stored' | 'Claimed' | 'Disposed';
   remarks?: string;
+}
+
+export type ConciergeCategory =
+  | 'Extra Towels & Linen'
+  | 'Room Cleaning / Turndown'
+  | 'Toiletries & Water'
+  | 'Laundry Pickup'
+  | 'AC / Technical Fix'
+  | 'Bellboy / Airport Cab'
+  | 'Do Not Disturb';
+
+export type ConciergeDepartment = 'Housekeeping' | 'Engineering' | 'Concierge';
+export type ConciergeStatus = 'New' | 'Dispatched' | 'In Progress' | 'Completed';
+
+export interface ConciergeRequest {
+  id: string;
+  requestCode: string;
+  roomNumber: string;
+  guestName: string;
+  category: ConciergeCategory;
+  department: ConciergeDepartment;
+  priority: 'Normal' | 'Urgent';
+  notes: string;
+  assignedTo: string;
+  status: ConciergeStatus;
+  createdAt: number; // epoch ms
+  createdAtLabel: string;
+  completedAtLabel?: string;
+  slaTargetMins: number;
+  linkedTicketId?: string;
+  source: 'Room QR' | 'Front Desk';
 }
 
 export interface OtaChannel {
@@ -404,6 +437,12 @@ export interface NightAuditSnapshot {
   banquetRevenue: number;
   totalRevenue: number;
   totalGstCollected: number;
+  roomGstCollected?: number;
+  posGstCollected?: number;
+  banquetGstCollected?: number;
+  cgstTotal?: number;
+  sgstTotal?: number;
+  posTicketsClosed?: number;
   notes: string;
 }
 
@@ -432,6 +471,7 @@ export interface LiveEvent {
     | 'Front Desk'
     | 'Housekeeping'
     | 'POS / KDS'
+    | 'QR Concierge'
     | 'Channels'
     | 'Procurement'
     | 'Banquet'
@@ -552,6 +592,7 @@ export interface AurestaState {
   housekeeping: HousekeepingRecord[];
   maintenanceTickets: MaintenanceTicket[];
   lostAndFound: LostFoundItem[];
+  conciergeRequests: ConciergeRequest[];
   menuItems: MenuItem[];
   tables: DiningTable[];
   kots: KOTTicket[];
@@ -578,5 +619,6 @@ export interface AurestaState {
   bookingSequence: number;
   kotSequence: number;
   invoiceSequence: number;
+  conciergeSequence: number;
   lastSyncedAt: string;
 }

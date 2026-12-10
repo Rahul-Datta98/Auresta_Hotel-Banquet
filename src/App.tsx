@@ -5,20 +5,30 @@ import { AurestaProvider, useAurestaStore } from './store/useAurestaStore';
 import { SecurityProvider } from './store/useSecurityStore';
 import { AurestaCrest } from './components/AurestaLogo';
 import { GuestPortal } from './components/GuestPortal';
+import { QrRoomServicePortal } from './components/guest/QrRoomServicePortal';
 import { AurestaOS } from './components/AurestaOS';
 import { WhatsAppModal } from './components/WhatsAppModal';
 import { AuthorConsoleModal } from './components/os/AuthorConsoleModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ScrollChapterCompass } from './components/guest/ScrollChoreography';
+import { parseRoomQrParam } from './utils/qrConciergeEngine';
 
 function AurestaShell() {
   const { state } = useAurestaStore();
   const [mode, setMode] = useState<AppMode>(() => {
     const params = new URLSearchParams(window.location.search);
     const path = window.location.pathname.toLowerCase();
+    if (params.get('mode') === 'room-qr') return 'room-qr';
     return params.get('mode') === 'os' || path === '/admin' || path.startsWith('/admin/')
       ? 'os'
       : 'guest';
+  });
+  const [qrRoomNumber, setQrRoomNumber] = useState<string>(() => {
+    const parsed = parseRoomQrParam(
+      window.location.search,
+      state.rooms.map((r) => r.number)
+    );
+    return parsed.roomNumber ?? state.rooms.find((r) => r.status === 'occupied')?.number ?? '201';
   });
   const [osModule, setOsModule] = useState<OSModule>(() => {
     const params = new URLSearchParams(window.location.search);
@@ -28,6 +38,7 @@ function AurestaShell() {
       'rooms',
       'housekeeping',
       'pos',
+      'concierge',
       'channels',
       'inventory',
       'banquet',
@@ -210,11 +221,21 @@ function AurestaShell() {
           <ScrollChapterCompass activeSection={activeSection} />
           <GuestPortal onSwitchToOS={() => switchToMode('os', 'rooms')} />
         </>
+      ) : mode === 'room-qr' ? (
+        <QrRoomServicePortal
+          initialRoomNumber={qrRoomNumber}
+          onExitToWebsite={() => switchToMode('guest')}
+          onOpenErpDesk={() => switchToMode('os', 'concierge')}
+        />
       ) : (
         <AurestaOS
           activeModule={osModule}
           onSelectModule={setOsModule}
           onSwitchToGuest={() => switchToMode('guest')}
+          onOpenRoomQr={(roomNum) => {
+            setQrRoomNumber(roomNum);
+            switchToMode('room-qr');
+          }}
         />
       )}
 

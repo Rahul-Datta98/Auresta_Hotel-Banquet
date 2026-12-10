@@ -3,12 +3,14 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowRightLeft,
   BadgePercent,
+  BedDouble,
   CalendarPlus,
   CheckCircle2,
   CreditCard,
   FileText,
   KeyRound,
   MessageCircle,
+  Moon,
   PlusCircle,
   Printer,
   Sparkles,
@@ -53,6 +55,7 @@ import {
   SpringCountBadge,
   SpringCurrencyCounter,
 } from '../ui/SpringCurrencyCounter';
+import { NightAuditSummaryPanel } from './NightAuditSummaryPanel';
 
 const STATUS_META: Record<
   RoomStatus,
@@ -129,6 +132,7 @@ export function RoomRackPMS() {
     openWhatsAppModal,
   } = useAurestaStore();
 
+  const [pmsTab, setPmsTab] = useState<'rack' | 'night_audit'>('rack');
   const [statusFilter, setStatusFilter] = useState<'all' | RoomStatus>('all');
   const [selectedRoomNumber, setSelectedRoomNumber] = useState<string | null>(null);
   const [showInvoiceModal, setShowInvoiceModal] = useState(false);
@@ -493,12 +497,41 @@ export function RoomRackPMS() {
           </h2>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex items-center gap-1 bg-[#141416] p-1 border border-[#C8A24A]/25">
+            <button
+              type="button"
+              data-testid="pms-tab-rack"
+              onClick={() => setPmsTab('rack')}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium whitespace-nowrap transition-colors ${
+                pmsTab === 'rack'
+                  ? 'bg-[#C8A24A] text-[#0A0A0B] font-semibold'
+                  : 'text-[#F8F5F0]/75 hover:text-white'
+              }`}
+            >
+              <BedDouble className="w-3.5 h-3.5" />
+              Room Rack &amp; Folios
+            </button>
+            <button
+              type="button"
+              data-testid="pms-tab-night-audit"
+              onClick={() => setPmsTab('night_audit')}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium whitespace-nowrap transition-colors ${
+                pmsTab === 'night_audit'
+                  ? 'bg-[#C8A24A] text-[#0A0A0B] font-semibold'
+                  : 'text-[#F8F5F0]/75 hover:text-white'
+              }`}
+            >
+              <Moon className="w-3.5 h-3.5" />
+              Night Audit Summary
+            </button>
+          </div>
+
           <button
             type="button"
             data-testid="open-walkin-btn"
             onClick={() => openWalkInModal()}
-            className="inline-flex items-center gap-2 px-4 py-2 bg-[#C8A24A] text-[#0A0A0B] hover:bg-[#E6CA7E] transition-colors text-xs font-semibold uppercase tracking-[0.14em] whitespace-nowrap"
+            className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#C8A24A] text-[#0A0A0B] hover:bg-[#E6CA7E] transition-colors text-xs font-semibold uppercase tracking-[0.14em] whitespace-nowrap"
           >
             <UserPlus className="w-3.5 h-3.5" />
             New Walk-In / Reservation
@@ -506,7 +539,14 @@ export function RoomRackPMS() {
         </div>
       </div>
 
-      {/* Status Filter Ribbon */}
+      {pmsTab === 'night_audit' ? (
+        <NightAuditSummaryPanel
+          contextModule="pms"
+          onAuditCompleted={(msg) => setActionToast(msg)}
+        />
+      ) : (
+        <>
+          {/* Status Filter Ribbon */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-2">
           <button
@@ -658,6 +698,8 @@ export function RoomRackPMS() {
           );
         })}
       </div>
+        </>
+      )}
 
       {/* EXPRESS WALK-IN / ADVANCE RESERVATION MODAL (FULL IDS-NEXT FIELDS) */}
       {showNewResModal && (

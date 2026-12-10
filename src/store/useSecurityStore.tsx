@@ -13,6 +13,7 @@ import {
   computeSecurityPosture,
   createChainedSecurityEvent,
   createEmptySecurityVault,
+  createTemporaryDemoCredential,
   CredentialRecord,
   detectBruteForcePattern,
   detectSuspiciousPayload,
@@ -31,6 +32,7 @@ import {
   SecurityPostureReport,
   SecuritySeverity,
   SecurityVaultSnapshot,
+  TEMP_STAGING_ADMIN,
   trimSecurityEvents,
   validatePasswordStrength,
   verifyAuditChain,
@@ -82,6 +84,7 @@ interface SecurityContextValue {
   vaultReady: boolean;
   vault: SecurityVaultSnapshot;
   isVaultInitialized: boolean;
+  isUsingTemporaryDemoAdmin: boolean;
   isAuthorInitialized: boolean;
   posture: SecurityPostureReport;
   session: ActiveErpSession | null;
@@ -105,6 +108,13 @@ interface SecurityContextValue {
     username: string;
     password: string;
     honeypot?: string;
+  }) => Promise<AuthActionResult>;
+  quickLoginTemporaryAdmin: () => Promise<AuthActionResult>;
+  rotateTemporaryAdminToClient: (params: {
+    displayName: string;
+    username: string;
+    password: string;
+    pin?: string;
   }) => Promise<AuthActionResult>;
   loginWithPin: (params: {
     username: string;
@@ -180,15 +190,39 @@ export const SecurityProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const vaultRef = useRef<SecurityVaultSnapshot>(vault);
   vaultRef.current = vault;
 
-  // Hydrate security vault from IndexedDB on boot
+  // Hydrate security vault from IndexedDB on boot and seed temporary staging admin if empty
   useEffect(() => {
     let cancelled = false;
-    void loadSecurityVault().then((loaded) => {
+    void (async () => {
+      let loaded = await loadSecurityVault();
+      if (cancelled) return;
+
+      const hasActiveAdmin = loaded.credentials.some(
+        (c) => c.role === 'GM / Owner' && c.active
+      );
+      if (!hasActiveAdmin) {
+        const tempCred = await createTemporaryDemoCredential();
+        const initEvent = await createChainedSecurityEvent(loaded.events, {
+          type: 'VAULT_INITIALIZED',
+          severity: 'warning',
+          actor: tempCred.username,
+          scope: 'admin',
+          summary:
+            'Temporary staging admin initialized (PBKDF2-SHA-256) — replace ID & password before client handover',
+        });
+        loaded = {
+          ...loaded,
+          credentials: [tempCred, ...loaded.credentials],
+          events: trimSecurityEvents([initEvent, ...loaded.events]),
+        };
+        await saveSecurityVault(loaded);
+      }
+
       if (cancelled) return;
       vaultRef.current = loaded;
       setVault(loaded);
       setVaultReady(true);
-    });
+    })();
     return () => {
       cancelled = true;
     };
@@ -331,6 +365,14 @@ export const SecurityProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const isVaultInitialized = useMemo(
     () => vault.credentials.some((c) => c.role === 'GM / Owner' && c.active),
+    [vault.credentials]
+  );
+
+  const isUsingTemporaryDemoAdmin = useMemo(
+    () =>
+      vault.credentials.some(
+        (c) => c.role === 'GM / Owner' && c.active && c.isTemporaryDemo === true
+      ),
     [vault.credentials]
   );
 
@@ -631,6 +673,159 @@ export const SecurityProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         issuedAt: now,
         lastActivityAt: now,
       });
+
+      return { ok: true };
+    },
+    [handleHoneypotOrInjection, appendEventToVault, commitVault]
+  );
+
+  // One-click staging login: strictly gated to active temporary demo admin & runs full PBKDF2 + audit pipeline
+  const quickLoginTemporaryAdmin = useCallback(async (): Promise<AuthActionResult> => {
+    const tempCred = vaultRef.current.credentials.find(
+      (c) => c.role === 'GM / Owner' && c.active && c.isTemporaryDemo === true
+    );
+    if (!tempCred) {
+      return {
+        ok: false,
+        error: 'One-click staging login has been disabled because production client credentials are active.',
+      };
+    }
+    return loginWithPassword({
+      username: TEMP_STAGING_ADMIN.username,
+      password: TEMP_STAGING_ADMIN.password,
+    });
+  }, [loginWithPassword]);
+
+  // Replaces temporary staging admin ID & password with permanent client credentials & disables one-click login
+  const rotateTemporaryAdminToClient = useCallback(
+    async ({
+      displayName,
+      username,
+      password,
+      pin,
+    }: {
+      displayName: string;
+      username: string;
+      password: string;
+      pin?: string;
+    }): Promise<AuthActionResult> => {
+      const current = vaultRef.current;
+      const normUser = username.trim().toLowerCase();
+      const cleanName = displayName.trim();
+
+      const shield = await handleHoneypotOrInjection(
+        'admin',
+        `rotate:${normUser}`,
+        normUser,
+        [cleanName, normUser]
+      );
+      if (shield) return shield;
+
+      if (cleanName.length < 2) {
+        return { ok: false, error: 'Enter the client GM / Owner full name (min 2 characters).' };
+      }
+      if (normUser.length < 3) {
+        return { ok: false, error: 'Enter a valid client Admin ID or email (min 3 characters).' };
+      }
+      if (normUser === TEMP_STAGING_ADMIN.username) {
+        return {
+          ok: false,
+          error: 'Please choose a new client-specific Admin ID instead of the temporary staging ID.',
+        };
+      }
+      if (password === TEMP_STAGING_ADMIN.password) {
+        return {
+          ok: false,
+          error: 'Please choose a new private client password instead of the temporary staging password.',
+        };
+      }
+      const pwCheck = validatePasswordStrength(password, true);
+      if (!pwCheck.valid) {
+        return { ok: false, error: pwCheck.issues[0] || 'Password does not meet security policy.' };
+      }
+      if (pin && !/^[0-9]{6}$/.test(pin.trim())) {
+        return { ok: false, error: 'Optional Quick-PIN must be exactly 6 numeric digits.' };
+      }
+
+      const saltHex = generateSaltHex();
+      const passwordHashHex = await hashSecretPBKDF2(password, saltHex);
+      let pinSaltHex: string | undefined;
+      let pinHashHex: string | undefined;
+      if (pin && pin.trim().length === 6) {
+        pinSaltHex = generateSaltHex();
+        pinHashHex = await hashSecretPBKDF2(pin.trim(), pinSaltHex);
+      }
+
+      const nowIso = new Date().toISOString();
+      const tempCred = current.credentials.find(
+        (c) => c.role === 'GM / Owner' && c.isTemporaryDemo === true
+      );
+
+      let updatedCredId = tempCred?.id ?? `cred-${Date.now()}`;
+      const nextCreds: CredentialRecord[] = tempCred
+        ? current.credentials.map((c) =>
+            c.id === tempCred.id
+              ? {
+                  ...c,
+                  username: normUser,
+                  displayName: cleanName,
+                  saltHex,
+                  passwordHashHex,
+                  pinSaltHex,
+                  pinHashHex,
+                  active: true,
+                  isTemporaryDemo: false,
+                  mustChangePassword: false,
+                  failedAttempts: 0,
+                  lastLoginAt: nowIso,
+                }
+              : c
+          )
+        : [
+            {
+              id: updatedCredId,
+              username: normUser,
+              displayName: cleanName,
+              role: 'GM / Owner',
+              saltHex,
+              passwordHashHex,
+              pinSaltHex,
+              pinHashHex,
+              active: true,
+              isTemporaryDemo: false,
+              mustChangePassword: false,
+              createdAt: nowIso,
+              lastLoginAt: nowIso,
+              failedAttempts: 0,
+            },
+            ...current.credentials,
+          ];
+
+      let next: SecurityVaultSnapshot = {
+        ...current,
+        credentials: nextCreds,
+      };
+      next = await appendEventToVault(next, {
+        type: 'PASSWORD_CHANGED',
+        severity: 'info',
+        actor: normUser,
+        scope: 'admin',
+        summary: `Client handover complete: replaced staging demo admin with ${cleanName} (${normUser}) & disabled one-click login`,
+      });
+      await commitVault(next);
+
+      // Update active in-memory session seamlessly if currently signed in as the rotated credential
+      setSession((prev) =>
+        prev && (prev.credentialId === updatedCredId || prev.username === TEMP_STAGING_ADMIN.username)
+          ? {
+              ...prev,
+              credentialId: updatedCredId,
+              username: normUser,
+              displayName: cleanName,
+              lastActivityAt: Date.now(),
+            }
+          : prev
+      );
 
       return { ok: true };
     },
@@ -1369,6 +1564,7 @@ export const SecurityProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       vaultReady,
       vault,
       isVaultInitialized,
+      isUsingTemporaryDemoAdmin,
       isAuthorInitialized,
       posture,
       session,
@@ -1381,6 +1577,8 @@ export const SecurityProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       getAuthorRateLimit,
       claimMasterAdmin,
       loginWithPassword,
+      quickLoginTemporaryAdmin,
+      rotateTemporaryAdminToClient,
       loginWithPin,
       loginErpWithGoogle,
       lockErpSession,
@@ -1407,6 +1605,7 @@ export const SecurityProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       vaultReady,
       vault,
       isVaultInitialized,
+      isUsingTemporaryDemoAdmin,
       isAuthorInitialized,
       posture,
       session,
@@ -1419,6 +1618,8 @@ export const SecurityProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       getAuthorRateLimit,
       claimMasterAdmin,
       loginWithPassword,
+      quickLoginTemporaryAdmin,
+      rotateTemporaryAdminToClient,
       loginWithPin,
       loginErpWithGoogle,
       lockErpSession,

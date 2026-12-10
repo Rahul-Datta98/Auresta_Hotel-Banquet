@@ -12,11 +12,12 @@ import {
   Smartphone,
   Timer,
   UserCheck,
+  Zap,
 } from 'lucide-react';
 import { AurestaCrest } from '../AurestaLogo';
 import { useAurestaStore } from '../../store/useAurestaStore';
 import { useSecurityStore } from '../../store/useSecurityStore';
-import { validatePasswordStrength } from '../../lib/securityEngine';
+import { TEMP_STAGING_ADMIN, validatePasswordStrength } from '../../lib/securityEngine';
 
 interface AdminAuthGateProps {
   onBackToGuest?: () => void;
@@ -28,8 +29,10 @@ export function AdminAuthGate({ onBackToGuest }: AdminAuthGateProps) {
     vaultReady,
     vault,
     isVaultInitialized,
+    isUsingTemporaryDemoAdmin,
     claimMasterAdmin,
     loginWithPassword,
+    quickLoginTemporaryAdmin,
     loginWithPin,
     loginErpWithGoogle,
     openAuthorConsole,
@@ -138,6 +141,21 @@ export function AdminAuthGate({ onBackToGuest }: AdminAuthGateProps) {
       const res = await loginErpWithGoogle();
       if (!res.ok) {
         setError(res.error || 'Google Sign-In did not complete.');
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleOneClickDemoLogin = async () => {
+    if (lockoutSeconds > 0) return;
+    setError(null);
+    setBusy(true);
+    try {
+      const res = await quickLoginTemporaryAdmin();
+      if (!res.ok) {
+        setError(res.error || 'Unable to unlock with temporary staging credentials.');
+        if (res.retryAfterSeconds) setLockoutSeconds(res.retryAfterSeconds);
       }
     } finally {
       setBusy(false);
@@ -406,6 +424,62 @@ export function AdminAuthGate({ onBackToGuest }: AdminAuthGateProps) {
           ) : (
             /* RETURNING OPERATOR SIGN-IN (PASSWORD OR QUICK-PIN) */
             <div className="space-y-4">
+              {/* Temporary Staging One-Click Login (auto-hidden once client credentials are set) */}
+              {isUsingTemporaryDemoAdmin && (
+                <div
+                  data-testid="staging-demo-login-box"
+                  className="p-4 bg-amber-950/25 border border-amber-500/40 space-y-3"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="space-y-0.5">
+                      <p className="text-[10px] uppercase tracking-[0.2em] text-amber-300 font-semibold">
+                        Temporary Staging Access · Pre-Handover
+                      </p>
+                      <p className="text-[11px] text-[#F6F2EA]/75 leading-relaxed">
+                        All security shields (PBKDF2-SHA-256, rate-limiting, audit chain) remain
+                        fully active. Replace this dummy ID &amp; password before client handover.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-[1.35fr_1.25fr_0.7fr] gap-3 bg-[#09090C]/90 border border-white/10 px-3 py-2 text-[11px] font-mono">
+                    <div className="min-w-0">
+                      <span className="block text-[9px] uppercase tracking-wider text-[#F6F2EA]/45 font-sans">
+                        Dummy ID
+                      </span>
+                      <span className="text-[#E6CA7E] truncate block">
+                        {TEMP_STAGING_ADMIN.username}
+                      </span>
+                    </div>
+                    <div className="min-w-0">
+                      <span className="block text-[9px] uppercase tracking-wider text-[#F6F2EA]/45 font-sans">
+                        Dummy Password
+                      </span>
+                      <span className="text-[#F6F2EA] truncate block">
+                        {TEMP_STAGING_ADMIN.password}
+                      </span>
+                    </div>
+                    <div className="min-w-0">
+                      <span className="block text-[9px] uppercase tracking-wider text-[#F6F2EA]/45 font-sans">
+                        Quick-PIN
+                      </span>
+                      <span className="text-emerald-300 block">{TEMP_STAGING_ADMIN.pin}</span>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    data-testid="erp-one-click-demo-login-btn"
+                    disabled={busy || lockoutSeconds > 0}
+                    onClick={() => void handleOneClickDemoLogin()}
+                    className="btn-luxury-gold w-full py-2.5 text-[11px] font-semibold uppercase tracking-[0.18em] inline-flex items-center justify-center gap-2 disabled:opacity-45"
+                  >
+                    <Zap className="w-3.5 h-3.5" />
+                    {busy ? 'Verifying PBKDF2 Vault…' : 'One-Click Login · Staging Admin'}
+                  </button>
+                </div>
+              )}
+
               <div className="grid grid-cols-2 gap-1 p-1 bg-[#09090C] border border-white/10 text-[11px]">
                 <button
                   type="button"

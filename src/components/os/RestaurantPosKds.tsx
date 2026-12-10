@@ -11,6 +11,7 @@ import {
   Minus,
   Package,
   Plus,
+  QrCode,
   Search,
   UtensilsCrossed,
 } from 'lucide-react';
@@ -64,6 +65,7 @@ export function RestaurantPosKds() {
   } = useAurestaStore();
 
   const [subView, setSubView] = useState<'pos' | 'kds' | 'inventory'>('pos');
+  const [kdsSourceFilter, setKdsSourceFilter] = useState<'all' | 'room-qr'>('all');
   const [outlet, setOutlet] = useState<PosOutlet>('The Auresta Kitchen');
   const [captain, setCaptain] = useState<string>(POS_CAPTAINS[0]);
   const [discountPct, setDiscountPct] = useState<number>(0);
@@ -120,6 +122,24 @@ export function RestaurantPosKds() {
   const activeKdsTickets = useMemo(
     () => state.kots.filter((k) => !k.settled && k.status !== 'served'),
     [state.kots]
+  );
+
+  const activeQrKdsCount = useMemo(
+    () =>
+      activeKdsTickets.filter(
+        (k) => k.orderSource === 'Room QR' || k.captain === 'Guest QR Order'
+      ).length,
+    [activeKdsTickets]
+  );
+
+  const visibleKdsTickets = useMemo(
+    () =>
+      kdsSourceFilter === 'room-qr'
+        ? activeKdsTickets.filter(
+            (k) => k.orderSource === 'Room QR' || k.captain === 'Guest QR Order'
+          )
+        : activeKdsTickets,
+    [activeKdsTickets, kdsSourceFilter]
   );
 
   const addItem = (item: MenuItem) => {
@@ -230,6 +250,7 @@ export function RestaurantPosKds() {
             </button>
             <button
               type="button"
+              data-testid="pos-subview-kds"
               onClick={() => setSubView('kds')}
               className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-medium transition-colors whitespace-nowrap tabular-nums ${
                 subView === 'kds'
@@ -256,20 +277,22 @@ export function RestaurantPosKds() {
         </div>
       </div>
 
-      {/* Spring-Animated POS Settlement Receipt Banner */}
-      <SettlementReceiptBanner
-        visible={lastPosSettlement !== null}
-        testId="pos-settlement-banner"
-        title={
-          lastPosSettlement
-            ? `${lastPosSettlement.targetLabel} Bill Settled`
-            : ''
-        }
-        reference={lastPosSettlement?.kotNumber}
-        subtitle={lastPosSettlement?.methodLabel ?? ''}
-        amount={lastPosSettlement?.amount ?? 0}
-        onDismiss={() => setLastPosSettlement(null)}
-      />
+      {/* Spring-Animated POS Settlement Receipt Banner (shown at top when in KDS/Inventory views) */}
+      {subView !== 'pos' && (
+        <SettlementReceiptBanner
+          visible={lastPosSettlement !== null}
+          testId="pos-settlement-banner"
+          title={
+            lastPosSettlement
+              ? `${lastPosSettlement.targetLabel} Bill Settled`
+              : ''
+          }
+          reference={lastPosSettlement?.kotNumber}
+          subtitle={lastPosSettlement?.methodLabel ?? ''}
+          amount={lastPosSettlement?.amount ?? 0}
+          onDismiss={() => setLastPosSettlement(null)}
+        />
+      )}
 
       {/* Outlet & Captain Ribbon */}
       {subView === 'pos' && (
@@ -695,6 +718,21 @@ export function RestaurantPosKds() {
               </motion.button>
             </div>
 
+            {/* Spring-Animated POS Settlement Receipt right above Open Tickets */}
+            <SettlementReceiptBanner
+              visible={lastPosSettlement !== null}
+              testId="pos-settlement-banner"
+              title={
+                lastPosSettlement
+                  ? `${lastPosSettlement.targetLabel} Bill Settled`
+                  : ''
+              }
+              reference={lastPosSettlement?.kotNumber}
+              subtitle={lastPosSettlement?.methodLabel ?? ''}
+              amount={lastPosSettlement?.amount ?? 0}
+              onDismiss={() => setLastPosSettlement(null)}
+            />
+
             {/* Active Open Tickets for Settlement */}
             <div className="bg-[#141416] border border-[#C8A24A]/20 p-5 space-y-3">
               <p className="text-xs uppercase tracking-[0.18em] text-[#C8A24A]">
@@ -722,9 +760,15 @@ export function RestaurantPosKds() {
                         transition={BILLING_ITEM_SPRING}
                         className="p-3.5 bg-[#0A0A0B] border border-[#C8A24A]/25 space-y-3 text-xs"
                       >
-                        <div className="flex items-center justify-between">
-                          <span className="font-mono font-semibold text-[#C8A24A]">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-2 font-mono font-semibold text-[#C8A24A]">
                             {kot.kotNumber}
+                            {(kot.orderSource === 'Room QR' || kot.captain === 'Guest QR Order') && (
+                              <span className="inline-flex items-center gap-1 text-[10px] font-sans font-semibold text-emerald-300">
+                                <QrCode className="w-3 h-3" />
+                                Room QR
+                              </span>
+                            )}
                           </span>
                           <span className="uppercase tracking-wider text-[10px] text-[#F8F5F0]/70">
                             Status: {kot.status}
@@ -810,23 +854,59 @@ export function RestaurantPosKds() {
       {/* VIEW 2: LIVE KITCHEN DISPLAY SYSTEM (KDS) */}
       {subView === 'kds' && (
         <div className="space-y-4">
-          {activeKdsTickets.length === 0 ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 bg-[#141416] border border-white/10 px-4 py-3">
+            <p className="text-xs text-[#F8F5F0]/70">
+              Live tickets from Restaurant Tables, Lounge &amp; Guest In-Room QR Menus
+            </p>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setKdsSourceFilter('all')}
+                className={`px-3 py-1.5 text-xs border transition-colors whitespace-nowrap ${
+                  kdsSourceFilter === 'all'
+                    ? 'bg-[#C8A24A] text-[#0A0A0B] border-[#C8A24A] font-semibold'
+                    : 'bg-[#0A0A0B] text-[#F8F5F0]/75 border-white/15'
+                }`}
+              >
+                All Active ({activeKdsTickets.length})
+              </button>
+              <button
+                type="button"
+                data-testid="kds-filter-room-qr"
+                onClick={() => setKdsSourceFilter('room-qr')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs border transition-colors whitespace-nowrap ${
+                  kdsSourceFilter === 'room-qr'
+                    ? 'bg-[#C8A24A] text-[#0A0A0B] border-[#C8A24A] font-semibold'
+                    : 'bg-[#0A0A0B] text-[#E6CA7E] border-[#C8A24A]/35'
+                }`}
+              >
+                <QrCode className="w-3.5 h-3.5" />
+                Room QR Orders ({activeQrKdsCount})
+              </button>
+            </div>
+          </div>
+
+          {visibleKdsTickets.length === 0 ? (
             <div className="bg-[#141416] border border-[#C8A24A]/20 p-12 text-center space-y-2">
               <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto" />
               <p className="font-serif text-2xl text-[#F8F5F0]">Kitchen Queue Clear</p>
               <p className="text-xs text-[#F8F5F0]/60">
-                All Kitchen Order Tickets have been served. Punch a new order in POS to see live KDS timers.
+                {kdsSourceFilter === 'room-qr'
+                  ? 'No active In-Room QR dining orders right now.'
+                  : 'All Kitchen Order Tickets have been served. Punch a new order in POS or scan a room QR to see live KDS timers.'}
               </p>
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-              {activeKdsTickets.map((kot) => {
+              {visibleKdsTickets.map((kot) => {
                 const elapsed = formatElapsed(kot.createdAt, nowMs);
                 const urgent = elapsed.minutes >= 12;
+                const isRoomQr = kot.orderSource === 'Room QR' || kot.captain === 'Guest QR Order';
 
                 return (
                   <div
                     key={kot.id}
+                    data-testid={`kds-ticket-${kot.kotNumber}`}
                     className={`bg-[#141416] border p-5 flex flex-col justify-between gap-4 ${
                       kot.status === 'ready'
                         ? 'border-emerald-500/50'
@@ -838,9 +918,20 @@ export function RestaurantPosKds() {
                     <div className="space-y-3">
                       <div className="flex items-start justify-between border-b border-white/10 pb-3">
                         <div>
-                          <p className="font-mono text-base font-semibold text-[#C8A24A]">
-                            {kot.kotNumber}
-                          </p>
+                          <div className="flex items-center gap-2">
+                            <p className="font-mono text-base font-semibold text-[#C8A24A]">
+                              {kot.kotNumber}
+                            </p>
+                            {isRoomQr && (
+                              <span
+                                data-testid={`kds-qr-tag-${kot.kotNumber}`}
+                                className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-emerald-300"
+                              >
+                                <QrCode className="w-3 h-3" />
+                                Room QR
+                              </span>
+                            )}
+                          </div>
                           <p className="text-sm text-[#F8F5F0] font-medium mt-0.5">
                             {kot.targetLabel}
                           </p>

@@ -356,6 +356,8 @@ export function buildModulePayloads(
       housekeeping: state.housekeeping,
       maintenanceTickets: state.maintenanceTickets,
       lostAndFound: state.lostAndFound,
+      conciergeRequests: state.conciergeRequests,
+      conciergeSequence: state.conciergeSequence,
     },
     pos: {
       menuItems: state.menuItems,

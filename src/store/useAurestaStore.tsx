@@ -11,6 +11,9 @@ import {
   CartItem,
   CashierShiftRecord,
   CateringTierId,
+  ConciergeCategory,
+  ConciergeRequest,
+  ConciergeStatus,
   CorporateAccount,
   DecorTierId,
   FolioCharge,
@@ -71,6 +74,11 @@ import {
   getRoomGstRate,
   numberToIndianWords,
 } from '../utils/hotelLogic';
+import { buildDailyNightAuditSummary } from '../utils/nightAuditEngine';
+import {
+  generateConciergeCode,
+  resolveConciergeDispatchRoute,
+} from '../utils/qrConciergeEngine';
 import {
   auth,
   computeStateModuleFingerprints,
@@ -261,6 +269,26 @@ interface AurestaContextValue {
   updateMaintenanceTicketStatus: (ticketId: string, status: MaintenanceStatus) => void;
   addLostFoundItem: (input: Omit<LostFoundItem, 'id' | 'status'>) => void;
   updateLostFoundStatus: (itemId: string, status: LostFoundItem['status']) => void;
+  // QR In-Room Dining & Concierge Dispatch Engine
+  submitQrInRoomDiningOrder: (input: {
+    roomNumber: string;
+    items: CartItem[];
+    kitchenNote: string;
+    guestName?: string;
+  }) => KOTTicket;
+  submitQrConciergeRequest: (input: {
+    roomNumber: string;
+    category: ConciergeCategory;
+    priority?: 'Normal' | 'Urgent';
+    notes: string;
+    guestName?: string;
+    source?: 'Room QR' | 'Front Desk';
+  }) => ConciergeRequest;
+  updateConciergeRequestStatus: (
+    requestId: string,
+    status: ConciergeStatus,
+    assignedTo?: string
+  ) => void;
   // POS & KDS
   fireKotOrder: (params: {
     targetType: 'table' | 'room';
@@ -270,6 +298,7 @@ interface AurestaContextValue {
     outlet?: PosOutlet;
     captain?: string;
     discountPct?: number;
+    orderSource?: 'POS Terminal' | 'Room QR';
   }) => KOTTicket;
   advanceKotStatus: (kotId: string, nextStatus: KOTStatus) => void;
   settleKotOrder: (kotId: string, paymentMethod: PaymentMethod, targetRoomNumber?: string) => void;
@@ -313,7 +342,11 @@ interface AurestaContextValue {
     countedCash: number;
     notes: string;
   }) => CashierShiftRecord;
-  runNightAudit: (executedBy: string, notes: string) => NightAuditSnapshot;
+  runNightAudit: (
+    executedBy: string,
+    notes: string,
+    options?: { autoSettleOpenKots?: boolean }
+  ) => NightAuditSnapshot;
   // WhatsApp & Sync
   updateWhatsAppNumbers: (ownerPhone: string, receptionPhone: string) => void;
   toggleWhatsAppTrigger: (triggerId: AurestaState['whatsappConfig']['triggers'][number]['id']) => void;
@@ -350,6 +383,9 @@ function mergeWithInitialState(parsed: Partial<AurestaState>): AurestaState {
       ? parsed.maintenanceTickets
       : initial.maintenanceTickets,
     lostAndFound: Array.isArray(parsed.lostAndFound) ? parsed.lostAndFound : initial.lostAndFound,
+    conciergeRequests: Array.isArray(parsed.conciergeRequests)
+      ? parsed.conciergeRequests
+      : initial.conciergeRequests,
     menuItems:
       Array.isArray(parsed.menuItems) && parsed.menuItems.length > 0
         ? parsed.menuItems
@@ -388,6 +424,10 @@ function mergeWithInitialState(parsed: Partial<AurestaState>): AurestaState {
       typeof parsed.invoiceSequence === 'number' && parsed.invoiceSequence >= 1
         ? parsed.invoiceSequence
         : initial.invoiceSequence,
+    conciergeSequence:
+      typeof parsed.conciergeSequence === 'number' && parsed.conciergeSequence >= 0
+        ? parsed.conciergeSequence
+        : initial.conciergeSequence,
   };
 }
 
@@ -1814,6 +1854,7 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
     outlet?: PosOutlet;
     captain?: string;
     discountPct?: number;
+    orderSource?: 'POS Terminal' | 'Room QR';
   }): KOTTicket => {
     const calc = calculateFnbOrderTotals(params.items, params.discountPct ?? 0);
     const kotNumber = generateKotNumber(state.kotSequence + 1);
@@ -1827,11 +1868,13 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
       if (table) targetLabel = `Table ${table.label} · ${table.zone}`;
     }
 
+    const orderSource = params.orderSource ?? 'POS Terminal';
     const newKot: KOTTicket = {
-      id: `kot-${Date.now()}`,
+      id: `kot-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
       kotNumber,
       outlet: params.outlet ?? (params.targetType === 'room' ? 'In-Room Dining' : 'The Auresta Kitchen'),
-      captain: params.captain ?? 'Debashis Roy (Sr. Captain)',
+      captain: params.captain ?? (orderSource === 'Room QR' ? 'Guest QR Order' : 'Debashis Roy (Sr. Captain)'),
+      orderSource,
       targetType: params.targetType,
       targetId: params.targetId,
       targetLabel,
@@ -1861,14 +1904,168 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
           : prev.tables,
       liveEvents: pushEvent(
         prev.liveEvents,
-        'POS / KDS',
-        `${kotNumber} Fired to Kitchen`,
+        orderSource === 'Room QR' ? 'QR Concierge' : 'POS / KDS',
+        orderSource === 'Room QR'
+          ? `Room QR Order ${kotNumber} → Kitchen KDS`
+          : `${kotNumber} Fired to Kitchen`,
         `${targetLabel} · ${params.items.reduce((s, i) => s + i.quantity, 0)} items`,
         calc.total
       ),
     }));
 
     return newKot;
+  };
+
+  // QR In-Room Dining & Concierge Dispatch Engine
+  const submitQrInRoomDiningOrder = (input: {
+    roomNumber: string;
+    items: CartItem[];
+    kitchenNote: string;
+    guestName?: string;
+  }): KOTTicket => {
+    const cleanNote = input.kitchenNote.trim();
+    const guestTag = input.guestName?.trim()
+      ? `[Room QR · ${input.guestName.trim()}]${cleanNote ? ` ${cleanNote}` : ''}`
+      : cleanNote || 'Ordered via In-Room QR Menu';
+    return fireKotOrder({
+      targetType: 'room',
+      targetId: input.roomNumber,
+      items: input.items,
+      kitchenNote: guestTag,
+      outlet: 'In-Room Dining',
+      captain: 'Guest QR Order',
+      discountPct: 0,
+      orderSource: 'Room QR',
+    });
+  };
+
+  const submitQrConciergeRequest = (input: {
+    roomNumber: string;
+    category: ConciergeCategory;
+    priority?: 'Normal' | 'Urgent';
+    notes: string;
+    guestName?: string;
+    source?: 'Room QR' | 'Front Desk';
+  }): ConciergeRequest => {
+    const room = state.rooms.find((r) => r.number === input.roomNumber);
+    const hkRecord = state.housekeeping.find((h) => h.roomNumber === input.roomNumber);
+    const route = resolveConciergeDispatchRoute(input.category, hkRecord?.attendant);
+    const nextSeq = (state.conciergeSequence ?? state.conciergeRequests.length) + 1;
+    const requestCode = generateConciergeCode(nextSeq);
+    const createdAt = Date.now();
+    const createdAtLabel = nowTimeLabel();
+    const guestName = input.guestName?.trim() || room?.currentGuest?.guestName || `Suite ${input.roomNumber} Guest`;
+    const priority = input.priority ?? (route.autoCreateEngineeringTicket ? 'Urgent' : 'Normal');
+    const noteText = input.notes.trim() || `${input.category} requested via Room QR`;
+
+    let linkedTicket: MaintenanceTicket | null = null;
+    if (route.autoCreateEngineeringTicket) {
+      const nextMtCode = `ENG-${state.businessDate.slice(0, 4)}-${101 + state.maintenanceTickets.length}`;
+      linkedTicket = {
+        id: `mt-qr-${createdAt}`,
+        ticketCode: nextMtCode,
+        roomOrArea: input.roomNumber,
+        category: noteText.toLowerCase().includes('wi-fi') || noteText.toLowerCase().includes('tv')
+          ? 'IT & Wi-Fi'
+          : noteText.toLowerCase().includes('tap') || noteText.toLowerCase().includes('plumb')
+          ? 'Plumbing'
+          : 'HVAC / AC',
+        priority: priority === 'Urgent' ? 'Critical' : 'Medium',
+        description: `[Room QR · ${requestCode}] ${noteText}`,
+        assignedTo: route.assignedTo,
+        status: 'Open',
+        createdAt: `${state.businessDate} ${createdAtLabel}`,
+        estimatedCost: 0,
+      };
+    }
+
+    const newReq: ConciergeRequest = {
+      id: `cr-${createdAt}-${Math.floor(Math.random() * 1000)}`,
+      requestCode,
+      roomNumber: input.roomNumber,
+      guestName,
+      category: input.category,
+      department: route.department,
+      priority,
+      notes: noteText,
+      assignedTo: route.assignedTo,
+      status: 'New',
+      createdAt,
+      createdAtLabel,
+      slaTargetMins: route.slaTargetMins,
+      linkedTicketId: linkedTicket?.id,
+      source: input.source ?? 'Room QR',
+    };
+
+    commitState((prev) => ({
+      ...prev,
+      conciergeSequence: (prev.conciergeSequence ?? prev.conciergeRequests.length) + 1,
+      conciergeRequests: [newReq, ...prev.conciergeRequests],
+      maintenanceTickets: linkedTicket
+        ? [linkedTicket, ...prev.maintenanceTickets]
+        : prev.maintenanceTickets,
+      housekeeping: prev.housekeeping.map((hk) => {
+        if (hk.roomNumber !== input.roomNumber) return hk;
+        if (route.autoMarkHousekeepingPriority) {
+          return {
+            ...hk,
+            priority: priority === 'Urgent' ? 'Urgent' : 'High VIP',
+            notes: `QR ${requestCode}: ${noteText}`,
+          };
+        }
+        if (input.category === 'Do Not Disturb') {
+          return {
+            ...hk,
+            notes: `DND Active (${requestCode}): ${noteText}`,
+          };
+        }
+        return hk;
+      }),
+      liveEvents: pushEvent(
+        prev.liveEvents,
+        'QR Concierge',
+        `${requestCode} · Room ${input.roomNumber} (${input.category})`,
+        `Auto-routed to ${route.department} · ${route.assignedTo}${linkedTicket ? ` & ${linkedTicket.ticketCode}` : ''}`
+      ),
+    }));
+
+    return newReq;
+  };
+
+  const updateConciergeRequestStatus = (
+    requestId: string,
+    status: ConciergeStatus,
+    assignedTo?: string
+  ) => {
+    commitState((prev) => {
+      const target = prev.conciergeRequests.find((r) => r.id === requestId);
+      if (!target) return prev;
+      const doneAt = status === 'Completed' ? nowTimeLabel() : target.completedAtLabel;
+      const nextAssigned = assignedTo?.trim() || target.assignedTo;
+
+      return {
+        ...prev,
+        conciergeRequests: prev.conciergeRequests.map((r) =>
+          r.id === requestId
+            ? { ...r, status, assignedTo: nextAssigned, completedAtLabel: doneAt }
+            : r
+        ),
+        maintenanceTickets:
+          target.linkedTicketId && (status === 'In Progress' || status === 'Completed')
+            ? prev.maintenanceTickets.map((t) =>
+                t.id === target.linkedTicketId
+                  ? { ...t, status: status === 'Completed' ? 'Resolved' : 'In Progress' }
+                  : t
+              )
+            : prev.maintenanceTickets,
+        liveEvents: pushEvent(
+          prev.liveEvents,
+          'Housekeeping',
+          `${target.requestCode} → ${status}`,
+          `Room ${target.roomNumber} · ${target.category} (${nextAssigned})`
+        ),
+      };
+    });
   };
 
   const advanceKotStatus = (kotId: string, nextStatus: KOTStatus) => {
@@ -2451,91 +2648,174 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
     });
   };
 
-  const runNightAudit = (executedBy: string, notes: string): NightAuditSnapshot => {
-    const kpis = calculateDashboardKpis(state, state.businessDate);
-    const { adr, revpar, nightlyTariffSum } = calculateAdrAndRevpar(state.rooms);
-    const occupiedRooms = state.rooms.filter((r) => r.status === 'occupied' && r.currentGuest);
-    let totalNightlyGst = 0;
-    for (const r of occupiedRooms) {
-      const rate = r.currentGuest?.nightlyRate ?? 0;
-      totalNightlyGst += Math.round((rate * getRoomGstRate(rate)) / 100);
-    }
+  const runNightAudit = (
+    executedBy: string,
+    notes: string,
+    options?: { autoSettleOpenKots?: boolean }
+  ): NightAuditSnapshot => {
+    const autoSettleOpenKots = options?.autoSettleOpenKots ?? true;
+    const summary = buildDailyNightAuditSummary(state, autoSettleOpenKots);
+    const threshold = state.propertyConfig.roomGstThreshold ?? 7500;
+    const closedPosCount = autoSettleOpenKots ? summary.openPosCount : 0;
 
     const snapshot: NightAuditSnapshot = {
       id: `na-${Date.now()}`,
       businessDate: state.businessDate,
       executedAt: `${state.businessDate} · ${nowTimeLabel()}`,
       executedBy: executedBy.trim() || 'Night Auditor · Duty Manager',
-      occupiedRooms: occupiedRooms.length,
-      totalRooms: state.rooms.length,
-      occupancyPct: kpis.occupancyPct,
-      adr,
-      revpar,
-      roomTariffPosted: nightlyTariffSum,
-      fnbRevenue: kpis.fnbRevenue,
-      banquetRevenue: kpis.banquetRevenue,
-      totalRevenue: kpis.totalRevenue,
-      totalGstCollected: totalNightlyGst,
+      occupiedRooms: summary.occupiedCount,
+      totalRooms: summary.totalRooms,
+      occupancyPct: summary.occupancyPct,
+      adr: summary.adr,
+      revpar: summary.revpar,
+      roomTariffPosted: summary.roomBaseTotal,
+      fnbRevenue: summary.posGrossTotal,
+      banquetRevenue: summary.banquetGrossTotal,
+      totalRevenue: summary.grandTotalCloseout,
+      totalGstCollected: summary.grandTotalGst,
+      roomGstCollected: summary.roomGstTotal,
+      posGstCollected: summary.posGstTotal,
+      banquetGstCollected: summary.banquetGstTotal,
+      cgstTotal: summary.taxes.cgstHalf,
+      sgstTotal: summary.taxes.sgstHalf,
+      posTicketsClosed: closedPosCount,
       notes:
         notes.trim() ||
-        `Auto-posted room tariffs for ${occupiedRooms.length} occupied suites and rolled business date.`,
+        `Auto-closed ${summary.occupiedCount} rooms, ${
+          autoSettleOpenKots ? `${closedPosCount} open POS bills` : 'settled POS bills'
+        } & GST (${summary.taxes.totalOutputGst}) and rolled business date.`,
     };
 
     const nextDate = advanceBusinessDate(state.businessDate, 1);
 
     commitState((prev) => {
+      const openKotsToSettle = autoSettleOpenKots ? prev.kots.filter((k) => !k.settled) : [];
+      const roomKotsByRoom = new Map<string, KOTTicket[]>();
+      const tableKotsToLedger: KOTTicket[] = [];
+
+      for (const kot of openKotsToSettle) {
+        if (kot.targetType === 'room') {
+          const list = roomKotsByRoom.get(kot.targetId) ?? [];
+          list.push(kot);
+          roomKotsByRoom.set(kot.targetId, list);
+        } else {
+          tableKotsToLedger.push(kot);
+        }
+      }
+
       const updatedRooms = prev.rooms.map((r) => {
-        if (r.status !== 'occupied' || !r.currentGuest) return r;
-        const rate = r.currentGuest.nightlyRate;
-        const gstRate = getRoomGstRate(rate);
-        const gstAmount = Math.round((rate * gstRate) / 100);
-        const nightCharge: FolioCharge = {
-          id: `fc-na-${Date.now()}-${r.number}`,
-          date: prev.businessDate,
-          description: `Night Audit Room Tariff (${prev.businessDate} · ${r.currentGuest.mealPlan ?? 'EP'})`,
-          category: 'room',
-          amount: rate,
-          gstRate,
-          gstAmount,
-          total: rate + gstAmount,
-        };
+        const extraCharges: FolioCharge[] = [];
+        if (r.status === 'occupied' && r.currentGuest) {
+          const rate = r.currentGuest.nightlyRate;
+          const gstRate = getRoomGstRate(rate, threshold);
+          const gstAmount = Math.round((rate * gstRate) / 100);
+          extraCharges.push({
+            id: `fc-na-${Date.now()}-${r.number}`,
+            date: prev.businessDate,
+            description: `Night Audit Room Tariff (${prev.businessDate} · ${r.currentGuest.mealPlan ?? 'EP'})`,
+            category: 'room',
+            amount: rate,
+            gstRate,
+            gstAmount,
+            total: rate + gstAmount,
+          });
+        }
+
+        const roomKots = roomKotsByRoom.get(r.number) ?? [];
+        for (const kot of roomKots) {
+          const base = Math.max(0, kot.subtotal - (kot.discountAmount ?? 0));
+          extraCharges.push({
+            id: `fc-na-pos-${kot.id}`,
+            date: prev.businessDate,
+            description: `Night Audit Auto-Posted ${kot.kotNumber} (${kot.outlet ?? 'In-Room Dining'})`,
+            category: 'fnb',
+            amount: base,
+            gstRate: 5,
+            gstAmount: kot.gstAmount,
+            total: kot.total,
+          });
+        }
+
+        if (extraCharges.length === 0) return r;
         return {
           ...r,
-          folioCharges: [...r.folioCharges, nightCharge],
+          folioCharges: [...r.folioCharges, ...extraCharges],
         };
       });
 
-      const auditLedger: LedgerEntry[] =
-        nightlyTariffSum > 0
-          ? [
-              {
-                id: `led-na-${Date.now()}`,
-                voucherNo: `NA-2026-${prev.nightAudits.length + 1}`,
-                date: prev.businessDate,
-                type: 'Income',
-                category: 'Room Revenue',
-                description: `Night Audit Auto-Posting (${occupiedRooms.length} Occupied Suites · ${prev.businessDate})`,
-                paymentMode: 'Room Folio',
-                baseAmount: nightlyTariffSum,
-                gstRate: 12,
-                gstAmount: totalNightlyGst,
-                totalAmount: nightlyTariffSum + totalNightlyGst,
-              },
-            ]
-          : [];
+      const updatedKots = autoSettleOpenKots
+        ? prev.kots.map((k) =>
+            k.settled
+              ? k
+              : {
+                  ...k,
+                  status: 'Served' as KOTStatus,
+                  settled: true,
+                  settlementMethod: k.targetType === 'room' ? ('Room Folio' as const) : ('Cash' as const),
+                  postedToRoomNumber: k.targetType === 'room' ? k.targetId : undefined,
+                }
+          )
+        : prev.kots;
+
+      const updatedTables = autoSettleOpenKots
+        ? prev.tables.map((t) => ({ ...t, occupied: false, currentKotId: undefined }))
+        : prev.tables;
+
+      const auditLedgers: LedgerEntry[] = [];
+      const seq = prev.nightAudits.length + 1;
+
+      if (summary.roomBaseTotal > 0) {
+        auditLedgers.push({
+          id: `led-na-room-${Date.now()}`,
+          voucherNo: `NA-RM-${seq}`,
+          date: prev.businessDate,
+          type: 'Income',
+          category: 'Room Revenue',
+          description: `Night Audit Room Revenue (${summary.occupiedCount} Occupied Suites · ${prev.businessDate})`,
+          paymentMode: 'Room Folio',
+          baseAmount: summary.roomBaseTotal,
+          gstRate: summary.roomBaseTotal > 0 ? Math.round((summary.roomGstTotal / summary.roomBaseTotal) * 100) : 12,
+          gstAmount: summary.roomGstTotal,
+          totalAmount: summary.roomGrossTotal,
+        });
+      }
+
+      if (tableKotsToLedger.length > 0) {
+        const posBase = tableKotsToLedger.reduce(
+          (s, k) => s + Math.max(0, k.subtotal - (k.discountAmount ?? 0)),
+          0
+        );
+        const posGst = tableKotsToLedger.reduce((s, k) => s + k.gstAmount, 0);
+        const posTotal = tableKotsToLedger.reduce((s, k) => s + k.total, 0);
+        auditLedgers.push({
+          id: `led-na-pos-${Date.now()}`,
+          voucherNo: `NA-POS-${seq}`,
+          date: prev.businessDate,
+          type: 'Income',
+          category: 'F&B POS',
+          description: `Night Audit POS Closeout (${tableKotsToLedger.length} Open Restaurant Bills · ${prev.businessDate})`,
+          paymentMode: 'Cash',
+          baseAmount: posBase,
+          gstRate: 5,
+          gstAmount: posGst,
+          totalAmount: posTotal,
+        });
+      }
 
       return {
         ...prev,
         businessDate: nextDate,
         rooms: updatedRooms,
+        kots: updatedKots,
+        tables: updatedTables,
         nightAudits: [snapshot, ...prev.nightAudits],
-        ledgerEntries: [...auditLedger, ...prev.ledgerEntries],
+        ledgerEntries: [...auditLedgers, ...prev.ledgerEntries],
         liveEvents: pushEvent(
           prev.liveEvents,
           'Night Audit',
           `Night Audit Completed · Rolled to ${nextDate}`,
-          `Posted ${occupiedRooms.length} room tariffs · Occupancy ${kpis.occupancyPct}% · RevPAR ₹${revpar}`,
-          nightlyTariffSum + totalNightlyGst
+          `Rooms ${summary.occupiedCount} · POS Closed ${closedPosCount} · Total GST ₹${summary.grandTotalGst} · RevPAR ₹${summary.revpar}`,
+          summary.grandTotalCloseout
         ),
       };
     });
@@ -2983,6 +3263,9 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
         updateMaintenanceTicketStatus,
         addLostFoundItem,
         updateLostFoundStatus,
+        submitQrInRoomDiningOrder,
+        submitQrConciergeRequest,
+        updateConciergeRequestStatus,
         fireKotOrder,
         advanceKotStatus,
         settleKotOrder,

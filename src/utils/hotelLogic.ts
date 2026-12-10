@@ -230,6 +230,7 @@ export const ROLE_MODULE_ACCESS: Record<StaffRole, OSModule[]> = {
     'rooms',
     'housekeeping',
     'pos',
+    'concierge',
     'channels',
     'inventory',
     'banquet',
@@ -238,9 +239,9 @@ export const ROLE_MODULE_ACCESS: Record<StaffRole, OSModule[]> = {
     'whatsapp',
     'settings',
   ],
-  'Front Office': ['dashboard', 'rooms', 'housekeeping', 'channels', 'banquet', 'crm', 'whatsapp'],
-  'POS Captain': ['dashboard', 'pos', 'inventory', 'whatsapp'],
-  Housekeeping: ['dashboard', 'housekeeping', 'inventory'],
+  'Front Office': ['dashboard', 'rooms', 'housekeeping', 'concierge', 'channels', 'banquet', 'crm', 'whatsapp'],
+  'POS Captain': ['dashboard', 'pos', 'concierge', 'inventory', 'whatsapp'],
+  Housekeeping: ['dashboard', 'housekeeping', 'concierge', 'inventory'],
   'Night Auditor': ['dashboard', 'rooms', 'pos', 'banquet', 'crm', 'finance', 'whatsapp'],
 };
 

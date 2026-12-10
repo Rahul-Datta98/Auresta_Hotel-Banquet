@@ -4,6 +4,7 @@ import {
   computeSecurityPosture,
   createChainedSecurityEvent,
   createEmptySecurityVault,
+  createTemporaryDemoCredential,
   DEFAULT_SECURITY_POLICY,
   detectBruteForcePattern,
   detectSuspiciousPayload,
@@ -11,6 +12,7 @@ import {
   generateSaltHex,
   hashSecretPBKDF2,
   recordRateLimitFailure,
+  TEMP_STAGING_ADMIN,
   timingSafeEqualHex,
   validatePasswordStrength,
   verifyAuditChain,
@@ -191,4 +193,35 @@ test('computeSecurityPosture reflects uninitialized vs fortified vs active locko
   const probeReport = computeSecurityPosture(locked, now);
   assert.equal(probeReport.status, 'Under Active Probe');
   assert.equal(probeReport.activeLockouts, 1);
+});
+
+test('createTemporaryDemoCredential uses PBKDF2 hashing and flags pre-handover rotation in posture', async () => {
+  const tempCred = await createTemporaryDemoCredential(15000);
+  assert.equal(tempCred.username, TEMP_STAGING_ADMIN.username);
+  assert.equal(tempCred.isTemporaryDemo, true);
+  assert.equal(tempCred.mustChangePassword, true);
+
+  assert.equal(
+    await verifySecretPBKDF2(TEMP_STAGING_ADMIN.password, tempCred.saltHex, tempCred.passwordHashHex, 15000),
+    true
+  );
+  assert.equal(
+    await verifySecretPBKDF2(TEMP_STAGING_ADMIN.pin, tempCred.pinSaltHex!, tempCred.pinHashHex!, 15000),
+    true
+  );
+
+  const vaultWithTemp = { ...createEmptySecurityVault(), credentials: [tempCred] };
+  const tempPosture = computeSecurityPosture(vaultWithTemp);
+  const handoverCheck = tempPosture.checks.find((c) => c.label === 'Client Production Credentials Rotated');
+  assert.equal(handoverCheck?.passed, false);
+  assert.equal(tempPosture.status, 'Guarded');
+
+  // After rotation to client credentials, handover check passes
+  const rotatedVault = {
+    ...createEmptySecurityVault(),
+    credentials: [{ ...tempCred, isTemporaryDemo: false, mustChangePassword: false }],
+  };
+  const rotatedPosture = computeSecurityPosture(rotatedVault);
+  const rotatedCheck = rotatedPosture.checks.find((c) => c.label === 'Client Production Credentials Rotated');
+  assert.equal(rotatedCheck?.passed, true);
 });

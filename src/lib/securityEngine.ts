@@ -65,10 +65,23 @@ export interface CredentialRecord {
   pinHashHex?: string;
   active: boolean;
   mustChangePassword?: boolean;
+  isTemporaryDemo?: boolean;
   createdAt: string;
   lastLoginAt?: string;
   failedAttempts: number;
 }
+
+/**
+ * Temporary staging administrator credentials for pre-handover testing.
+ * Hashed via 120,000-round PBKDF2-SHA-256 on vault boot and automatically
+ * deactivated as soon as the developer replaces them for client handover.
+ */
+export const TEMP_STAGING_ADMIN = {
+  displayName: 'Auresta Staging Admin',
+  username: 'admin@auresta.demo',
+  password: 'Auresta#Demo2026',
+  pin: '202601',
+} as const;
 
 export interface AuthorCredentialRecord {
   email: string;
@@ -218,6 +231,42 @@ export async function verifySecretPBKDF2(
   if (!candidateSecret || !saltHex || !expectedHashHex) return false;
   const computed = await hashSecretPBKDF2(candidateSecret, saltHex, iterations);
   return timingSafeEqualHex(computed, expectedHashHex);
+}
+
+/**
+ * Generates a real 120,000-round PBKDF2-SHA-256 salted CredentialRecord for the
+ * temporary pre-handover staging admin so all security checks remain 100% active.
+ */
+export async function createTemporaryDemoCredential(
+  iterations = 120000
+): Promise<CredentialRecord> {
+  const saltHex = generateSaltHex();
+  const passwordHashHex = await hashSecretPBKDF2(
+    TEMP_STAGING_ADMIN.password,
+    saltHex,
+    iterations
+  );
+  const pinSaltHex = generateSaltHex();
+  const pinHashHex = await hashSecretPBKDF2(
+    TEMP_STAGING_ADMIN.pin,
+    pinSaltHex,
+    iterations
+  );
+  return {
+    id: 'cred-staging-demo-admin',
+    username: TEMP_STAGING_ADMIN.username,
+    displayName: TEMP_STAGING_ADMIN.displayName,
+    role: 'GM / Owner',
+    saltHex,
+    passwordHashHex,
+    pinSaltHex,
+    pinHashHex,
+    active: true,
+    mustChangePassword: true,
+    isTemporaryDemo: true,
+    createdAt: new Date().toISOString(),
+    failedAttempts: 0,
+  };
 }
 
 // ============================================================================
@@ -533,6 +582,9 @@ export function computeSecurityPosture(
   ).length;
 
   const hasAdminVault = vault.credentials.some((c) => c.role === 'GM / Owner' && c.active);
+  const hasTemporaryDemoAdmin = vault.credentials.some(
+    (c) => c.role === 'GM / Owner' && c.active && c.isTemporaryDemo === true
+  );
   const hasAuthorVault = vault.authorCredential !== null;
 
   const checks = [
@@ -540,6 +592,15 @@ export function computeSecurityPosture(
       label: 'Master Admin Vault Claimed (PBKDF2-SHA-256)',
       passed: hasAdminVault,
       detail: hasAdminVault ? '120k-iteration salted hash active' : 'Pending first-run admin setup',
+    },
+    {
+      label: 'Client Production Credentials Rotated',
+      passed: hasAdminVault && !hasTemporaryDemoAdmin,
+      detail: hasTemporaryDemoAdmin
+        ? 'Temporary demo ID active — change ID & password before client handover'
+        : hasAdminVault
+        ? 'Client-owned admin ID & password active'
+        : 'Pending admin vault setup',
     },
     {
       label: 'Hidden Author Developer Passphrase Set',
@@ -570,6 +631,7 @@ export function computeSecurityPosture(
 
   let score = 100;
   if (!hasAdminVault) score -= 20;
+  if (hasTemporaryDemoAdmin) score -= 12;
   if (!hasAuthorVault) score -= 10;
   if (!vault.policy.enforceStrongPasswords) score -= 10;
   if (!vault.policy.honeypotEnabled) score -= 8;
@@ -581,7 +643,7 @@ export function computeSecurityPosture(
   let status: SecurityPostureReport['status'] = 'Fortified';
   if (criticalCount > 0 || activeLockouts > 0) status = 'Under Active Probe';
   else if (highCount >= 2 || score < 70) status = 'Elevated Alert';
-  else if (!hasAdminVault || score < 88) status = 'Guarded';
+  else if (!hasAdminVault || hasTemporaryDemoAdmin || score < 88) status = 'Guarded';
 
   return {
     score,

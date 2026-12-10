@@ -2,13 +2,17 @@ import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Archive,
+  BellRing,
   CheckCircle2,
   ClipboardCheck,
+  Clock,
   Plus,
+  QrCode,
   Sparkles,
   Wrench,
 } from 'lucide-react';
 import {
+  ConciergeStatus,
   HousekeepingRecord,
   MaintenanceCategory,
   MaintenanceStatus,
@@ -42,9 +46,10 @@ export function HousekeepingModule() {
     updateMaintenanceTicketStatus,
     addLostFoundItem,
     updateLostFoundStatus,
+    updateConciergeRequestStatus,
   } = useAurestaStore();
 
-  const [tab, setTab] = useState<'turnover' | 'maintenance' | 'lostfound'>('turnover');
+  const [tab, setTab] = useState<'turnover' | 'concierge' | 'maintenance' | 'lostfound'>('turnover');
   const [cleanFilter, setCleanFilter] = useState<'all' | HousekeepingRecord['cleanState']>('all');
 
   // New Maintenance Work Order form
@@ -71,8 +76,9 @@ export function HousekeepingModule() {
     const ooo = state.housekeeping.filter((h) => h.cleanState === 'OOO').length;
     const openTickets = state.maintenanceTickets.filter((t) => t.status !== 'Resolved').length;
     const storedLf = state.lostAndFound.filter((l) => l.status === 'Stored').length;
-    return { inspected, dirty, ooo, openTickets, storedLf };
-  }, [state.housekeeping, state.maintenanceTickets, state.lostAndFound]);
+    const openQrRequests = state.conciergeRequests.filter((r) => r.status !== 'Completed').length;
+    return { inspected, dirty, ooo, openTickets, storedLf, openQrRequests };
+  }, [state.housekeeping, state.maintenanceTickets, state.lostAndFound, state.conciergeRequests]);
 
   const filteredHk = useMemo(
     () =>
@@ -128,35 +134,51 @@ export function HousekeepingModule() {
           </h2>
         </div>
 
-        <div className="flex items-center gap-2 bg-[#141416] p-1 border border-[#C8A24A]/25">
+        <div className="flex flex-wrap items-center gap-1.5 bg-[#141416] p-1 border border-[#C8A24A]/25">
           <button
             type="button"
+            data-testid="hk-tab-turnover"
             onClick={() => setTab('turnover')}
-            className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-medium whitespace-nowrap ${
+            className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium whitespace-nowrap ${
               tab === 'turnover'
                 ? 'bg-[#C8A24A] text-[#0A0A0B] font-semibold'
                 : 'text-[#F8F5F0]/75 hover:text-white'
             }`}
           >
             <Sparkles className="w-3.5 h-3.5" />
-            Turnover Board ({summary.dirty} Pending)
+            Turnover ({summary.dirty})
           </button>
           <button
             type="button"
+            data-testid="hk-tab-concierge"
+            onClick={() => setTab('concierge')}
+            className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium whitespace-nowrap tabular-nums ${
+              tab === 'concierge'
+                ? 'bg-[#C8A24A] text-[#0A0A0B] font-semibold'
+                : 'text-[#F8F5F0]/75 hover:text-white'
+            }`}
+          >
+            <QrCode className="w-3.5 h-3.5" />
+            QR Dispatch ({summary.openQrRequests} Open)
+          </button>
+          <button
+            type="button"
+            data-testid="hk-tab-maintenance"
             onClick={() => setTab('maintenance')}
-            className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-medium whitespace-nowrap ${
+            className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium whitespace-nowrap ${
               tab === 'maintenance'
                 ? 'bg-[#C8A24A] text-[#0A0A0B] font-semibold'
                 : 'text-[#F8F5F0]/75 hover:text-white'
             }`}
           >
             <Wrench className="w-3.5 h-3.5" />
-            Engineering ({summary.openTickets} Open)
+            Engineering ({summary.openTickets})
           </button>
           <button
             type="button"
+            data-testid="hk-tab-lostfound"
             onClick={() => setTab('lostfound')}
-            className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-medium whitespace-nowrap ${
+            className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium whitespace-nowrap ${
               tab === 'lostfound'
                 ? 'bg-[#C8A24A] text-[#0A0A0B] font-semibold'
                 : 'text-[#F8F5F0]/75 hover:text-white'
@@ -169,7 +191,7 @@ export function HousekeepingModule() {
       </div>
 
       {/* KPI Summary Bar */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
         <div className="bg-[#141416] border border-emerald-500/25 p-4">
           <p className="text-[10px] uppercase tracking-[0.2em] text-emerald-400">Inspected Ready</p>
           <p className="font-serif text-3xl text-[#F8F5F0] mt-1 tabular-nums">{summary.inspected}</p>
@@ -178,6 +200,22 @@ export function HousekeepingModule() {
           <p className="text-[10px] uppercase tracking-[0.2em] text-amber-400">Dirty / In Progress</p>
           <p className="font-serif text-3xl text-[#F8F5F0] mt-1 tabular-nums">{summary.dirty}</p>
         </div>
+        <button
+          type="button"
+          onClick={() => setTab('concierge')}
+          className="text-left bg-[#141416] border border-[#C8A24A]/40 hover:border-[#E6CA7E] p-4 transition-colors"
+        >
+          <p className="text-[10px] uppercase tracking-[0.2em] text-[#E6CA7E] flex items-center gap-1.5">
+            <BellRing className="w-3 h-3" />
+            Live QR Requests
+          </p>
+          <p
+            data-testid="hk-open-qr-count"
+            className="font-serif text-3xl text-gold-gradient mt-1 tabular-nums"
+          >
+            {summary.openQrRequests}
+          </p>
+        </button>
         <div className="bg-[#141416] border border-red-500/25 p-4">
           <p className="text-[10px] uppercase tracking-[0.2em] text-red-400">Out of Order (OOO)</p>
           <p className="font-serif text-3xl text-[#F8F5F0] mt-1 tabular-nums">{summary.ooo}</p>
@@ -387,6 +425,118 @@ export function HousekeepingModule() {
               </tbody>
             </table>
           </div>
+        </div>
+      )}
+
+      {/* TAB 1B: LIVE QR CONCIERGE & HOUSEKEEPING DISPATCH QUEUE */}
+      {tab === 'concierge' && (
+        <div data-testid="hk-concierge-dispatch-board" className="space-y-4">
+          {state.conciergeRequests.length === 0 ? (
+            <div className="bg-[#141416] border border-[#C8A24A]/20 p-10 text-center space-y-2">
+              <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto" />
+              <p className="font-serif text-2xl text-[#F8F5F0]">No Room QR Requests Pending</p>
+              <p className="text-xs text-[#F8F5F0]/60">
+                When guests scan their in-room QR card for towels, cleaning, water, or AC support,
+                requests arrive here instantaneously.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {state.conciergeRequests.map((req) => (
+                <div
+                  key={req.id}
+                  data-testid={`hk-concierge-card-${req.requestCode}`}
+                  className={`bg-[#141416] border p-5 flex flex-wrap items-start justify-between gap-4 ${
+                    req.status === 'Completed'
+                      ? 'border-emerald-500/25 opacity-75'
+                      : req.priority === 'Urgent'
+                      ? 'border-amber-500/50'
+                      : 'border-[#C8A24A]/30'
+                  }`}
+                >
+                  <div className="space-y-1.5 max-w-2xl">
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#F8F5F0]/65">
+                      <span className="font-mono font-semibold text-[#E6CA7E]">
+                        {req.requestCode}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-semibold text-[#F8F5F0]">
+                        Room {req.roomNumber} ({req.guestName})
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span>{req.department}</span>
+                      <span aria-hidden="true">·</span>
+                      <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+                        <Clock className="w-3 h-3 text-[#C8A24A]" />
+                        {req.createdAtLabel} (SLA {req.slaTargetMins}m)
+                      </span>
+                      {req.priority === 'Urgent' && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="text-amber-300 font-semibold">Urgent Priority</span>
+                        </>
+                      )}
+                    </div>
+                    <p className="text-base font-medium text-[#F8F5F0]">{req.category}</p>
+                    <p className="text-xs text-[#F8F5F0]/72">{req.notes}</p>
+                    <div className="flex flex-wrap items-center gap-3 pt-1 text-xs text-[#F8F5F0]/55">
+                      <label className="inline-flex items-center gap-2">
+                        <span>Assigned Staff:</span>
+                        <select
+                          aria-label={`Assign staff for ${req.requestCode}`}
+                          value={req.assignedTo}
+                          onChange={(e) =>
+                            updateConciergeRequestStatus(req.id, req.status, e.target.value)
+                          }
+                          className="px-2.5 py-1 bg-[#0A0A0B] border border-white/15 text-[#F8F5F0] text-xs"
+                        >
+                          {[
+                            ...new Set([
+                              req.assignedTo,
+                              ...HOUSEKEEPING_ATTENDANTS,
+                              'Tapas Paul (Chief Eng.)',
+                              'Ananya Das (Front Office Concierge)',
+                            ]),
+                          ].map((person) => (
+                            <option key={person} value={person}>
+                              {person}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      {req.completedAtLabel && (
+                        <span className="text-emerald-400">
+                          Completed at {req.completedAtLabel}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {(['New', 'Dispatched', 'In Progress', 'Completed'] as ConciergeStatus[]).map(
+                      (st) => (
+                        <button
+                          key={st}
+                          type="button"
+                          data-testid={`hk-concierge-status-${req.requestCode}-${st.toLowerCase().replace(/\s+/g, '-')}`}
+                          onClick={() => updateConciergeRequestStatus(req.id, st)}
+                          className={`px-3 py-1.5 text-[11px] border transition-colors whitespace-nowrap ${
+                            req.status === st
+                              ? st === 'Completed'
+                                ? 'bg-emerald-700 border-emerald-500 text-white font-semibold'
+                                : 'bg-[#C8A24A] border-[#C8A24A] text-[#0A0A0B] font-semibold'
+                              : 'bg-[#0A0A0B] border-white/15 text-[#F8F5F0]/70 hover:border-[#C8A24A]/50'
+                          }`}
+                        >
+                          {st}
+                        </button>
+                      )
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 

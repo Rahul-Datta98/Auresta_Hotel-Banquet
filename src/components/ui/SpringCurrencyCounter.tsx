@@ -31,6 +31,7 @@ interface SpringCurrencyCounterProps {
   highlightOnIncrease?: string;
   highlightOnDecrease?: string;
   testId?: string;
+  animateFromZero?: boolean;
 }
 
 /**
@@ -45,11 +46,13 @@ export function SpringCurrencyCounter({
   highlightOnIncrease = 'text-[#F0D999]',
   highlightOnDecrease = 'text-emerald-400',
   testId,
+  animateFromZero = false,
 }: SpringCurrencyCounterProps) {
   const reducedMotion = useReducedMotion();
   const safeTarget = Number.isFinite(value) ? Math.round(value) : 0;
+  const initialStart = animateFromZero && !reducedMotion ? 0 : safeTarget;
 
-  const rawValue = useMotionValue(safeTarget);
+  const rawValue = useMotionValue(initialStart);
   const springValue = useSpring(rawValue, {
     stiffness: 260,
     damping: 26,
@@ -69,7 +72,7 @@ export function SpringCurrencyCounter({
     direction: CounterDirection;
   } | null>(null);
 
-  const prevValueRef = useRef<number>(safeTarget);
+  const prevValueRef = useRef<number>(initialStart);
   const clearDeltaRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -242,6 +245,7 @@ export function SettlementReceiptBanner({
               </p>
               <SpringCurrencyCounter
                 value={amount}
+                animateFromZero
                 className="font-mono text-base font-semibold text-emerald-300"
               />
             </div>
