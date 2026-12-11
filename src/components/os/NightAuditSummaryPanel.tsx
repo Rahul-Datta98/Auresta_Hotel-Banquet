@@ -147,90 +147,82 @@ export function NightAuditSummaryPanel({
         onDismiss={() => setLastClosedSummary(null)}
       />
 
-      {/* Plain-English Orientation Header */}
-      <div className="bg-[#121215] border border-[#C8A24A]/30 p-5 flex flex-wrap items-center justify-between gap-4">
-        <div className="space-y-1 max-w-2xl">
-          <p className="text-[11px] uppercase tracking-[0.2em] text-[#E6CA7E] flex items-center gap-2">
-            <Moon className="w-3.5 h-3.5" />
-            End-of-Day Automatic Closeout ·{' '}
-            <span data-testid="night-audit-active-date" className="font-mono text-[#F6F2EA]">
-              {state.businessDate}
-            </span>
-          </p>
-          <h3 className="font-serif text-2xl text-[#F6F2EA]">
-            Daily Night Audit Summary (Rooms, POS Sales &amp; Taxes)
-          </h3>
-          <p className="text-xs text-[#F6F2EA]/70 leading-relaxed">
-            Review today&rsquo;s room rent, restaurant food bills, and GST taxes calculated
-            automatically below. Click one button at the end of the night to post all room
-            charges, close open POS bills, and start{' '}
-            <strong className="text-[#E6CA7E] font-mono">{nextBusinessDate}</strong>.
-          </p>
+      {/* Compact Night Audit Closeout Bar */}
+      <div className="erp-panel px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2.5 text-xs">
+          <Moon className="w-4 h-4 text-[#09090B] shrink-0" />
+          <h3 className="text-sm font-semibold text-[#09090B]">Daily Closeout Summary</h3>
+          <span
+            data-testid="night-audit-active-date"
+            className="font-mono text-[#52525B] tabular-nums"
+          >
+            {state.businessDate} → {nextBusinessDate}
+          </span>
         </div>
         <button
           type="button"
           onClick={handleExportAuditCsv}
-          className="glass-hover-btn inline-flex items-center gap-2 px-4 py-2.5 bg-[#0A0A0C] border border-[#C8A24A]/40 text-[#E6CA7E] hover:bg-[#C8A24A] hover:text-[#08080A] text-xs font-semibold uppercase tracking-[0.14em] transition-colors whitespace-nowrap"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-white border border-[#D4D4D8] text-[#09090B] hover:border-[#09090B] text-xs font-medium transition-colors whitespace-nowrap"
         >
           <Download className="w-3.5 h-3.5" />
-          Export Audit CSV
+          Export CSV
         </button>
       </div>
 
       {/* 4 Clear Hero KPI Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-[#141416] border border-white/10 p-4 space-y-1">
-          <p className="text-[11px] text-[#F6F2EA]/60 flex items-center justify-between">
+        <div className="bg-white border border-[#E4E4E7] p-4 space-y-1">
+          <p className="text-[11px] text-[#52525B] flex items-center justify-between">
             <span>Today&rsquo;s Room Revenue</span>
-            <BedDouble className="w-3.5 h-3.5 text-[#C8A24A]" />
+            <BedDouble className="w-3.5 h-3.5 text-[#09090B]" />
           </p>
-          <p className="font-serif text-2xl sm:text-3xl text-[#F6F2EA] tabular-nums">
+          <p className="font-serif text-2xl sm:text-3xl text-[#09090B] tabular-nums">
             <SpringCurrencyCounter
               value={summary.roomGrossTotal}
               testId="na-room-revenue-total"
             />
           </p>
-          <p className="text-[11px] text-[#F6F2EA]/50 tabular-nums">
+          <p className="text-[11px] text-[#71717A] tabular-nums">
             {summary.occupiedCount} of {summary.totalRooms} rooms ({summary.occupancyPct}%) · Base{' '}
             {formatINR(summary.roomBaseTotal)}
           </p>
         </div>
 
-        <div className="bg-[#141416] border border-white/10 p-4 space-y-1">
-          <p className="text-[11px] text-[#F6F2EA]/60 flex items-center justify-between">
+        <div className="bg-white border border-[#E4E4E7] p-4 space-y-1">
+          <p className="text-[11px] text-[#52525B] flex items-center justify-between">
             <span>POS &amp; Restaurant Sales</span>
-            <UtensilsCrossed className="w-3.5 h-3.5 text-[#C8A24A]" />
+            <UtensilsCrossed className="w-3.5 h-3.5 text-[#09090B]" />
           </p>
-          <p className="font-serif text-2xl sm:text-3xl text-[#F6F2EA] tabular-nums">
+          <p className="font-serif text-2xl sm:text-3xl text-[#09090B] tabular-nums">
             <SpringCurrencyCounter
               value={summary.posGrossTotal}
               testId="na-pos-sales-total"
             />
           </p>
-          <p className="text-[11px] text-[#F6F2EA]/50 tabular-nums">
+          <p className="text-[11px] text-[#71717A] tabular-nums">
             {summary.settledPosCount} paid · {summary.openPosCount} open bill
             {summary.openPosCount === 1 ? '' : 's'}
           </p>
         </div>
 
-        <div className="bg-[#141416] border border-white/10 p-4 space-y-1">
-          <p className="text-[11px] text-[#F6F2EA]/60 flex items-center justify-between">
+        <div className="bg-white border border-[#E4E4E7] p-4 space-y-1">
+          <p className="text-[11px] text-[#52525B] flex items-center justify-between">
             <span>Auto-Calculated GST Tax</span>
-            <ReceiptIndianRupee className="w-3.5 h-3.5 text-emerald-400" />
+            <ReceiptIndianRupee className="w-3.5 h-3.5 text-emerald-700" />
           </p>
-          <p className="font-serif text-2xl sm:text-3xl text-emerald-300 tabular-nums">
+          <p className="font-serif text-2xl sm:text-3xl text-emerald-800 tabular-nums">
             <SpringCurrencyCounter
               value={summary.grandTotalGst}
               testId="na-tax-total"
             />
           </p>
-          <p className="text-[11px] text-[#F6F2EA]/50 tabular-nums">
+          <p className="text-[11px] text-[#71717A] tabular-nums">
             CGST {formatINR(summary.taxes.cgstHalf)} + SGST {formatINR(summary.taxes.sgstHalf)}
           </p>
         </div>
 
-        <div className="bg-[#141416] border border-[#C8A24A]/45 p-4 space-y-1">
-          <p className="text-[11px] text-[#E6CA7E] font-medium">
+        <div className="bg-white border border-[#09090B]/45 p-4 space-y-1">
+          <p className="text-[11px] text-[#09090B] font-medium">
             Total Day Closeout (All Depts)
           </p>
           <p className="font-serif text-2xl sm:text-3xl text-gold-gradient tabular-nums">
@@ -240,7 +232,7 @@ export function NightAuditSummaryPanel({
               testId="na-grand-closeout-total"
             />
           </p>
-          <p className="text-[11px] text-[#F6F2EA]/55 tabular-nums">
+          <p className="text-[11px] text-[#52525B] tabular-nums">
             Avg Room {formatINR(summary.adr)} · RevPAR {formatINR(summary.revpar)}
           </p>
         </div>
@@ -251,17 +243,17 @@ export function NightAuditSummaryPanel({
         {/* Left 7 Cols: 4-Step Guided Closeout & Detailed Line Inspector */}
         <div className="lg:col-span-7 space-y-5">
           {/* Guided Checklist Card */}
-          <div className="bg-[#141416] border border-[#C8A24A]/30 p-5 sm:p-6 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
+          <div className="bg-white border border-[#D4D4D8] p-5 sm:p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E4E4E7] pb-3">
               <div>
-                <h4 className="font-serif text-xl text-[#F6F2EA]">
+                <h4 className="font-serif text-xl text-[#09090B]">
                   Simple 4-Step Night Closing Checklist
                 </h4>
-                <p className="text-xs text-[#F6F2EA]/55 mt-0.5">
+                <p className="text-xs text-[#52525B] mt-0.5">
                   Everything is calculated automatically — just review and click Close Day below.
                 </p>
               </div>
-              <span className="font-mono text-xs text-[#E6CA7E] tabular-nums">
+              <span className="font-mono text-xs text-[#09090B] tabular-nums">
                 {state.businessDate} → {nextBusinessDate}
               </span>
             </div>
@@ -270,30 +262,30 @@ export function NightAuditSummaryPanel({
               {summary.checklist.map((step) => (
                 <div
                   key={step.id}
-                  className="p-3.5 bg-[#0A0A0B] border border-white/10 flex items-start justify-between gap-3"
+                  className="p-3.5 bg-[#FAFAFA] border border-[#E4E4E7] flex items-start justify-between gap-3"
                 >
                   <div className="flex items-start gap-3 min-w-0">
                     <span
                       className={`w-6 h-6 shrink-0 flex items-center justify-center font-mono text-[11px] font-semibold border ${
                         step.status === 'ready'
-                          ? 'bg-emerald-950/50 border-emerald-500/40 text-emerald-300'
-                          : 'bg-amber-950/50 border-amber-500/40 text-amber-300'
+                          ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                          : 'bg-amber-50 border-amber-300 text-amber-900'
                       }`}
                     >
                       {step.stepNumber}
                     </span>
                     <div className="min-w-0">
-                      <p className="text-[#F6F2EA] font-medium flex items-center gap-2">
+                      <p className="text-[#09090B] font-medium flex items-center gap-2">
                         <span>{step.title}</span>
                       </p>
-                      <p className="text-[#F6F2EA]/60 mt-0.5 leading-relaxed">
+                      <p className="text-[#52525B] mt-0.5 leading-relaxed">
                         {step.plainSummary}
                       </p>
                     </div>
                   </div>
                   <span
                     className={`shrink-0 inline-flex items-center gap-1 font-mono text-[11px] whitespace-nowrap ${
-                      step.status === 'ready' ? 'text-emerald-300' : 'text-amber-300'
+                      step.status === 'ready' ? 'text-emerald-800' : 'text-amber-900'
                     }`}
                   >
                     {step.status === 'ready' ? (
@@ -308,20 +300,20 @@ export function NightAuditSummaryPanel({
             </div>
 
             {/* Auto-Settle Open POS Bills Option */}
-            <label className="flex items-start gap-3 p-3.5 bg-[#0D0D10] border border-[#C8A24A]/25 cursor-pointer text-xs">
+            <label className="flex items-start gap-3 p-3.5 bg-[#0D0D10] border border-[#D4D4D8] cursor-pointer text-xs">
               <input
                 type="checkbox"
                 data-testid="night-audit-auto-pos-toggle"
                 checked={autoSettleOpenKots}
                 onChange={(e) => setAutoSettleOpenKots(e.target.checked)}
-                className="mt-0.5 accent-[#C8A24A] w-4 h-4 shrink-0"
+                className="mt-0.5 accent-[#09090B] w-4 h-4 shrink-0"
               />
               <div>
-                <p className="text-[#F6F2EA] font-medium">
+                <p className="text-[#09090B] font-medium">
                   Automatically close open restaurant &amp; room-service bills ({summary.openPosCount}{' '}
                   open · {formatINR(summary.openPosGrossTotal)})
                 </p>
-                <p className="text-[#F6F2EA]/55 mt-0.5">
+                <p className="text-[#52525B] mt-0.5">
                   Room-service bills are automatically added to the guest&rsquo;s room folio.
                   Unpaid dining table bills close straight into today&rsquo;s POS sales ledger.
                 </p>
@@ -333,7 +325,7 @@ export function NightAuditSummaryPanel({
               <div>
                 <label
                   htmlFor={`na-auditor-${contextModule}`}
-                  className="block text-[#F6F2EA]/65 mb-1"
+                  className="block text-[#52525B] mb-1"
                 >
                   Who is closing today? (Duty Manager)
                 </label>
@@ -342,13 +334,13 @@ export function NightAuditSummaryPanel({
                   type="text"
                   value={auditorName}
                   onChange={(e) => setAuditorName(e.target.value)}
-                  className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F6F2EA] focus:outline-none focus:border-[#E6CA7E]"
+                  className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B] focus:outline-none focus:border-[#09090B]"
                 />
               </div>
               <div>
                 <label
                   htmlFor={`na-notes-${contextModule}`}
-                  className="block text-[#F6F2EA]/65 mb-1"
+                  className="block text-[#52525B] mb-1"
                 >
                   Short Note for Morning Staff (Optional)
                 </label>
@@ -358,7 +350,7 @@ export function NightAuditSummaryPanel({
                   placeholder="e.g. All rooms & cash checked, ready for morning shift"
                   value={auditNotes}
                   onChange={(e) => setAuditNotes(e.target.value)}
-                  className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F6F2EA] focus:outline-none focus:border-[#E6CA7E]"
+                  className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B] focus:outline-none focus:border-[#09090B]"
                 />
               </div>
             </div>
@@ -376,20 +368,20 @@ export function NightAuditSummaryPanel({
           </div>
 
           {/* Transparent Live Breakdown Tabs: Rooms | POS Sales | GST Taxes */}
-          <div className="bg-[#141416] border border-white/10 p-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3">
-              <h4 className="font-serif text-lg text-[#F6F2EA]">
+          <div className="bg-white border border-[#E4E4E7] p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E4E4E7] pb-3">
+              <h4 className="font-serif text-lg text-[#09090B]">
                 Exact Breakdown of Today&rsquo;s Numbers
               </h4>
-              <div className="flex items-center gap-1 bg-[#0A0A0B] p-1 border border-white/10 text-xs">
+              <div className="flex items-center gap-1 bg-[#FAFAFA] p-1 border border-[#E4E4E7] text-xs">
                 <button
                   type="button"
                   data-testid="na-detail-tab-rooms"
                   onClick={() => setDetailTab('rooms')}
                   className={`px-3 py-1.5 transition-colors whitespace-nowrap ${
                     detailTab === 'rooms'
-                      ? 'bg-[#C8A24A] text-[#0A0A0B] font-semibold'
-                      : 'text-[#F6F2EA]/70 hover:text-white'
+                      ? 'bg-[#09090B] text-white font-semibold'
+                      : 'text-[#52525B] hover:text-[#09090B]'
                   }`}
                 >
                   Rooms ({summary.roomLines.length})
@@ -400,8 +392,8 @@ export function NightAuditSummaryPanel({
                   onClick={() => setDetailTab('pos')}
                   className={`px-3 py-1.5 transition-colors whitespace-nowrap ${
                     detailTab === 'pos'
-                      ? 'bg-[#C8A24A] text-[#0A0A0B] font-semibold'
-                      : 'text-[#F6F2EA]/70 hover:text-white'
+                      ? 'bg-[#09090B] text-white font-semibold'
+                      : 'text-[#52525B] hover:text-[#09090B]'
                   }`}
                 >
                   POS Bills ({summary.posLines.length})
@@ -412,8 +404,8 @@ export function NightAuditSummaryPanel({
                   onClick={() => setDetailTab('taxes')}
                   className={`px-3 py-1.5 transition-colors whitespace-nowrap ${
                     detailTab === 'taxes'
-                      ? 'bg-[#C8A24A] text-[#0A0A0B] font-semibold'
-                      : 'text-[#F6F2EA]/70 hover:text-white'
+                      ? 'bg-[#09090B] text-white font-semibold'
+                      : 'text-[#52525B] hover:text-[#09090B]'
                   }`}
                 >
                   GST Taxes
@@ -424,13 +416,13 @@ export function NightAuditSummaryPanel({
             {detailTab === 'rooms' && (
               <div className="overflow-x-auto">
                 {summary.roomLines.length === 0 ? (
-                  <p className="text-xs text-[#F6F2EA]/55 py-6 text-center">
+                  <p className="text-xs text-[#52525B] py-6 text-center">
                     No rooms are currently occupied for {state.businessDate}.
                   </p>
                 ) : (
                   <table className="w-full text-xs text-left tabular-nums">
                     <thead>
-                      <tr className="border-b border-white/10 text-[#F6F2EA]/55">
+                      <tr className="border-b border-[#E4E4E7] text-[#52525B]">
                         <th className="py-2 pr-3 font-medium">Room &amp; Guest</th>
                         <th className="py-2 px-2 font-medium">Plan</th>
                         <th className="py-2 px-2 text-right font-medium">Night Rent</th>
@@ -438,24 +430,24 @@ export function NightAuditSummaryPanel({
                         <th className="py-2 pl-2 text-right font-medium">Total</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-white/10">
+                    <tbody className="divide-y divide-[#E4E4E7]">
                       {summary.roomLines.map((line) => (
                         <tr key={line.roomNumber}>
                           <td className="py-2.5 pr-3">
-                            <span className="font-mono text-[#E6CA7E] font-semibold">
+                            <span className="font-mono text-[#09090B] font-semibold">
                               Rm {line.roomNumber}
                             </span>
-                            <span className="text-[#F6F2EA]/40 mx-1.5">·</span>
-                            <span className="text-[#F6F2EA]">{line.guestName}</span>
+                            <span className="text-[#71717A] mx-1.5">·</span>
+                            <span className="text-[#09090B]">{line.guestName}</span>
                           </td>
-                          <td className="py-2.5 px-2 text-[#F6F2EA]/65">{line.mealPlan}</td>
-                          <td className="py-2.5 px-2 text-right font-mono text-[#F6F2EA]">
+                          <td className="py-2.5 px-2 text-[#52525B]">{line.mealPlan}</td>
+                          <td className="py-2.5 px-2 text-right font-mono text-[#09090B]">
                             {formatINR(line.nightlyRate)}
                           </td>
-                          <td className="py-2.5 px-2 text-right font-mono text-[#F6F2EA]/70">
+                          <td className="py-2.5 px-2 text-right font-mono text-[#52525B]">
                             {line.gstRate}% ({formatINR(line.gstAmount)})
                           </td>
-                          <td className="py-2.5 pl-2 text-right font-mono font-semibold text-[#E6CA7E]">
+                          <td className="py-2.5 pl-2 text-right font-mono font-semibold text-[#09090B]">
                             {formatINR(line.totalWithGst)}
                           </td>
                         </tr>
@@ -469,13 +461,13 @@ export function NightAuditSummaryPanel({
             {detailTab === 'pos' && (
               <div className="overflow-x-auto">
                 {summary.posLines.length === 0 ? (
-                  <p className="text-xs text-[#F6F2EA]/55 py-6 text-center">
+                  <p className="text-xs text-[#52525B] py-6 text-center">
                     No restaurant or room-service bills recorded yet today.
                   </p>
                 ) : (
                   <table className="w-full text-xs text-left tabular-nums">
                     <thead>
-                      <tr className="border-b border-white/10 text-[#F6F2EA]/55">
+                      <tr className="border-b border-[#E4E4E7] text-[#52525B]">
                         <th className="py-2 pr-3 font-medium">Bill &amp; Location</th>
                         <th className="py-2 px-2 font-medium">Status</th>
                         <th className="py-2 px-2 text-right font-medium">Food Subtotal</th>
@@ -483,24 +475,24 @@ export function NightAuditSummaryPanel({
                         <th className="py-2 pl-2 text-right font-medium">Total</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-white/10">
+                    <tbody className="divide-y divide-[#E4E4E7]">
                       {summary.posLines.map((line) => (
                         <tr key={line.kotId}>
                           <td className="py-2.5 pr-3">
-                            <span className="font-mono text-[#E6CA7E] font-semibold">
+                            <span className="font-mono text-[#09090B] font-semibold">
                               {line.kotNumber}
                             </span>
-                            <span className="text-[#F6F2EA]/40 mx-1.5">·</span>
-                            <span className="text-[#F6F2EA]">{line.targetLabel}</span>
+                            <span className="text-[#71717A] mx-1.5">·</span>
+                            <span className="text-[#09090B]">{line.targetLabel}</span>
                           </td>
                           <td className="py-2.5 px-2">
                             <span
                               className={
                                 line.settled
-                                  ? 'text-emerald-400'
+                                  ? 'text-emerald-700'
                                   : autoSettleOpenKots
-                                  ? 'text-amber-300'
-                                  : 'text-[#F6F2EA]/50'
+                                  ? 'text-amber-900'
+                                  : 'text-[#71717A]'
                               }
                             >
                               {line.settled
@@ -512,13 +504,13 @@ export function NightAuditSummaryPanel({
                                 : 'Carry Forward'}
                             </span>
                           </td>
-                          <td className="py-2.5 px-2 text-right font-mono text-[#F6F2EA]">
+                          <td className="py-2.5 px-2 text-right font-mono text-[#09090B]">
                             {formatINR(line.subtotal)}
                           </td>
-                          <td className="py-2.5 px-2 text-right font-mono text-[#F6F2EA]/70">
+                          <td className="py-2.5 px-2 text-right font-mono text-[#52525B]">
                             {formatINR(line.gstAmount)}
                           </td>
-                          <td className="py-2.5 pl-2 text-right font-mono font-semibold text-[#E6CA7E]">
+                          <td className="py-2.5 pl-2 text-right font-mono font-semibold text-[#09090B]">
                             {formatINR(line.total)}
                           </td>
                         </tr>
@@ -532,61 +524,61 @@ export function NightAuditSummaryPanel({
             {detailTab === 'taxes' && (
               <div className="space-y-3 text-xs tabular-nums">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div className="p-3.5 bg-[#0A0A0B] border border-white/10">
-                    <p className="text-[#F6F2EA]/60">5% Food &amp; Dining GST</p>
-                    <p className="font-mono text-lg text-[#F6F2EA] mt-1">
+                  <div className="p-3.5 bg-[#FAFAFA] border border-[#E4E4E7]">
+                    <p className="text-[#52525B]">5% Food &amp; Dining GST</p>
+                    <p className="font-mono text-lg text-[#09090B] mt-1">
                       {formatINR(summary.taxes.slab5Gst)}
                     </p>
-                    <p className="text-[11px] text-[#F6F2EA]/45">
+                    <p className="text-[11px] text-[#71717A]">
                       On {formatINR(summary.taxes.slab5Base)} food sales
                     </p>
                   </div>
-                  <div className="p-3.5 bg-[#0A0A0B] border border-white/10">
-                    <p className="text-[#F6F2EA]/60">12% Standard Room GST</p>
-                    <p className="font-mono text-lg text-[#F6F2EA] mt-1">
+                  <div className="p-3.5 bg-[#FAFAFA] border border-[#E4E4E7]">
+                    <p className="text-[#52525B]">12% Standard Room GST</p>
+                    <p className="font-mono text-lg text-[#09090B] mt-1">
                       {formatINR(summary.taxes.slab12Gst)}
                     </p>
-                    <p className="text-[11px] text-[#F6F2EA]/45">
+                    <p className="text-[11px] text-[#71717A]">
                       On {formatINR(summary.taxes.slab12Base)} room/banquet
                     </p>
                   </div>
-                  <div className="p-3.5 bg-[#0A0A0B] border border-white/10">
-                    <p className="text-[#F6F2EA]/60">18% Luxury Suite GST</p>
-                    <p className="font-mono text-lg text-[#F6F2EA] mt-1">
+                  <div className="p-3.5 bg-[#FAFAFA] border border-[#E4E4E7]">
+                    <p className="text-[#52525B]">18% Luxury Suite GST</p>
+                    <p className="font-mono text-lg text-[#09090B] mt-1">
                       {formatINR(summary.taxes.slab18Gst)}
                     </p>
-                    <p className="text-[11px] text-[#F6F2EA]/45">
+                    <p className="text-[11px] text-[#71717A]">
                       On {formatINR(summary.taxes.slab18Base)} luxury rooms
                     </p>
                   </div>
                 </div>
 
-                <div className="p-4 bg-[#0A0A0B] border border-emerald-500/30 flex flex-wrap items-center justify-between gap-3">
+                <div className="p-4 bg-[#FAFAFA] border border-emerald-300 flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <p className="text-emerald-300 font-medium">
+                    <p className="text-emerald-800 font-medium">
                       Automatic Central + State GST Split ({prop.state})
                     </p>
-                    <p className="text-[#F6F2EA]/55 text-[11px] mt-0.5">
+                    <p className="text-[#52525B] text-[11px] mt-0.5">
                       Taxable Revenue: {formatINR(summary.taxes.totalTaxableBase)} · GSTIN:{' '}
                       {prop.gstin}
                     </p>
                   </div>
                   <div className="flex items-center gap-4 font-mono">
                     <div>
-                      <span className="block text-[10px] text-[#F6F2EA]/50">CGST (50%)</span>
-                      <span className="text-sm text-[#F6F2EA]">
+                      <span className="block text-[10px] text-[#71717A]">CGST (50%)</span>
+                      <span className="text-sm text-[#09090B]">
                         {formatINR(summary.taxes.cgstHalf)}
                       </span>
                     </div>
                     <div>
-                      <span className="block text-[10px] text-[#F6F2EA]/50">SGST (50%)</span>
-                      <span className="text-sm text-[#F6F2EA]">
+                      <span className="block text-[10px] text-[#71717A]">SGST (50%)</span>
+                      <span className="text-sm text-[#09090B]">
                         {formatINR(summary.taxes.sgstHalf)}
                       </span>
                     </div>
                     <div>
-                      <span className="block text-[10px] text-emerald-300">Total GST</span>
-                      <span className="text-sm font-semibold text-emerald-300">
+                      <span className="block text-[10px] text-emerald-800">Total GST</span>
+                      <span className="text-sm font-semibold text-emerald-800">
                         {formatINR(summary.taxes.totalOutputGst)}
                       </span>
                     </div>
@@ -598,20 +590,20 @@ export function NightAuditSummaryPanel({
         </div>
 
         {/* Right 5 Cols: Completed Night Audits Archive */}
-        <div className="lg:col-span-5 bg-[#141416] border border-white/10 p-5 sm:p-6 space-y-4">
-          <div className="border-b border-white/10 pb-3 flex items-center justify-between gap-2">
+        <div className="lg:col-span-5 bg-white border border-[#E4E4E7] p-5 sm:p-6 space-y-4">
+          <div className="border-b border-[#E4E4E7] pb-3 flex items-center justify-between gap-2">
             <div>
-              <p className="text-[10px] uppercase tracking-[0.2em] text-[#E6CA7E]">
+              <p className="text-[10px] uppercase tracking-[0.2em] text-[#09090B]">
                 Saved Daily Closeout History
               </p>
-              <h4 className="font-serif text-xl text-[#F6F2EA] mt-0.5">
+              <h4 className="font-serif text-xl text-[#09090B] mt-0.5">
                 Completed Night Audits ({state.nightAudits.length})
               </h4>
             </div>
           </div>
 
           {state.nightAudits.length === 0 ? (
-            <p className="text-xs text-[#F6F2EA]/55 py-8 text-center bg-[#0A0A0B] border border-dashed border-white/15">
+            <p className="text-xs text-[#52525B] py-8 text-center bg-[#FAFAFA] border border-dashed border-[#E4E4E7]">
               No days closed yet. Run your first Night Audit on the left to save a permanent daily
               revenue &amp; tax report here.
             </p>
@@ -621,46 +613,46 @@ export function NightAuditSummaryPanel({
                 <div
                   key={snap.id}
                   data-testid="completed-night-audit-card"
-                  className="p-4 bg-[#0A0A0B] border border-[#C8A24A]/20 space-y-2.5 text-xs tabular-nums"
+                  className="p-4 bg-[#FAFAFA] border border-[#D4D4D8] space-y-2.5 text-xs tabular-nums"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono font-semibold text-[#E6CA7E]">
+                    <span className="font-mono font-semibold text-[#09090B]">
                       {snap.businessDate}
                     </span>
-                    <span className="text-[10px] text-[#F6F2EA]/50">{snap.executedAt}</span>
+                    <span className="text-[10px] text-[#71717A]">{snap.executedAt}</span>
                   </div>
 
                   <div className="grid grid-cols-3 gap-2 pt-1">
                     <div>
-                      <span className="text-[10px] text-[#F6F2EA]/50 block">Rooms Posted</span>
-                      <span className="font-mono text-[#F6F2EA]">
+                      <span className="text-[10px] text-[#71717A] block">Rooms Posted</span>
+                      <span className="font-mono text-[#09090B]">
                         {formatINR(snap.roomTariffPosted)}
                       </span>
                     </div>
                     <div>
-                      <span className="text-[10px] text-[#F6F2EA]/50 block">POS Sales</span>
-                      <span className="font-mono text-[#F6F2EA]">
+                      <span className="text-[10px] text-[#71717A] block">POS Sales</span>
+                      <span className="font-mono text-[#09090B]">
                         {formatINR(snap.fnbRevenue)}
                       </span>
                     </div>
                     <div className="text-right">
-                      <span className="text-[10px] text-[#F6F2EA]/50 block">GST Collected</span>
-                      <span className="font-mono text-emerald-400">
+                      <span className="text-[10px] text-[#71717A] block">GST Collected</span>
+                      <span className="font-mono text-emerald-700">
                         {formatINR(snap.totalGstCollected)}
                       </span>
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between pt-2 border-t border-white/10 text-[11px]">
-                    <span className="text-[#F6F2EA]/60">
+                  <div className="flex items-center justify-between pt-2 border-t border-[#E4E4E7] text-[11px]">
+                    <span className="text-[#52525B]">
                       {snap.occupancyPct}% Full · ADR {formatINR(snap.adr)}
                     </span>
-                    <span className="font-mono font-semibold text-[#E6CA7E]">
+                    <span className="font-mono font-semibold text-[#09090B]">
                       Total {formatINR(snap.totalRevenue)}
                     </span>
                   </div>
 
-                  <p className="text-[11px] text-[#F6F2EA]/55 leading-relaxed">
+                  <p className="text-[11px] text-[#52525B] leading-relaxed">
                     {snap.executedBy} — {snap.notes}
                   </p>
                 </div>

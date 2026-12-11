@@ -59,8 +59,19 @@ service cloud.firestore {
         get(/databases/$(database)/documents/properties/$(propertyId)/staff/$(request.auth.uid)).data.active == true;
     }
 
+    function isKycAuthorizedStaff(propertyId) {
+      return isVerified() &&
+        exists(/databases/$(database)/documents/properties/$(propertyId)/staff/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/properties/$(propertyId)/staff/$(request.auth.uid)).data.active == true &&
+        get(/databases/$(database)/documents/properties/$(propertyId)/staff/$(request.auth.uid)).data.role in ['GM / Owner', 'Front Office'];
+    }
+
     function hasPropertyAccess(propertyId) {
       return isAdmin() || isPropertyOwner(propertyId) || isActivePropertyStaff(propertyId);
+    }
+
+    function canAccessKycVault(propertyId) {
+      return isAdmin() || isPropertyOwner(propertyId) || isKycAuthorizedStaff(propertyId);
     }
 
     // -------------------------------------------------------------------------
@@ -207,6 +218,60 @@ service cloud.firestore {
         data.status == 'finalized' &&
         (!('notes' in data) || (data.notes is string && data.notes.size() <= 400)) &&
         data.createdAt is timestamp;
+    }
+
+    function isValidKycVaultRecord(data, propertyId, recordId) {
+      return data.keys().hasAll([
+          'id', 'propertyId', 'bookingId', 'roomNumber', 'guestName', 'citizenType',
+          'nationality', 'isoCountryCode', 'documentType', 'maskedNumber',
+          'frroRequired', 'frroStatus', 'mrzVerified', 'verificationScore',
+          'checksPassed', 'checksTotal', 'status', 'verifiedByUid', 'verifiedBy',
+          'documentFingerprint', 'algorithm', 'ivHex', 'saltHex',
+          'encryptedPayload', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'propertyId', 'bookingId', 'roomNumber', 'guestName', 'citizenType',
+          'nationality', 'isoCountryCode', 'documentType', 'maskedNumber',
+          'maskedVisaNumber', 'documentExpiry', 'visaCategory', 'visaExpiry',
+          'portOfEntry', 'frroRequired', 'frroStatus', 'mrzVerified',
+          'verificationScore', 'checksPassed', 'checksTotal', 'status',
+          'verifiedByUid', 'verifiedBy', 'documentFingerprint', 'algorithm',
+          'ivHex', 'saltHex', 'encryptedPayload', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == recordId &&
+        isValidId(data.id) &&
+        data.propertyId == propertyId &&
+        isValidId(data.propertyId) &&
+        data.bookingId is string && data.bookingId.size() >= 2 && data.bookingId.size() <= 64 &&
+        data.roomNumber is string && data.roomNumber.size() >= 1 && data.roomNumber.size() <= 16 &&
+        data.guestName is string && data.guestName.size() >= 2 && data.guestName.size() <= 100 &&
+        data.citizenType in ['indian', 'international'] &&
+        data.nationality is string && data.nationality.size() >= 2 && data.nationality.size() <= 64 &&
+        data.isoCountryCode is string && data.isoCountryCode.size() == 3 && data.isoCountryCode.matches('^[A-Z]{3}$') &&
+        data.documentType in ['Aadhaar Card', 'Passport', 'Driving License', 'Voter ID', 'PAN Card'] &&
+        (data.citizenType != 'international' || (data.documentType == 'Passport' && data.frroRequired == true)) &&
+        data.maskedNumber is string && data.maskedNumber.size() >= 4 && data.maskedNumber.size() <= 32 &&
+        (!('maskedVisaNumber' in data) || (data.maskedVisaNumber is string && data.maskedVisaNumber.size() <= 32)) &&
+        (!('documentExpiry' in data) || (data.documentExpiry is string && data.documentExpiry.size() == 10 && data.documentExpiry.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'))) &&
+        (!('visaCategory' in data) || (data.visaCategory is string && data.visaCategory.size() <= 64)) &&
+        (!('visaExpiry' in data) || (data.visaExpiry is string && data.visaExpiry.size() == 10 && data.visaExpiry.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'))) &&
+        (!('portOfEntry' in data) || (data.portOfEntry is string && data.portOfEntry.size() <= 100)) &&
+        data.frroRequired is bool &&
+        data.frroStatus in ['not_required', 'ready_to_file', 'filed'] &&
+        data.mrzVerified is bool &&
+        data.verificationScore is number && data.verificationScore >= 0 && data.verificationScore <= 100 &&
+        data.checksPassed is number && data.checksPassed >= 0 && data.checksPassed <= 30 &&
+        data.checksTotal is number && data.checksTotal >= 1 && data.checksTotal <= 30 &&
+        data.status in ['verified', 'revoked'] &&
+        isValidId(data.verifiedByUid) &&
+        data.verifiedBy is string && data.verifiedBy.size() >= 1 && data.verifiedBy.size() <= 100 &&
+        data.documentFingerprint is string && data.documentFingerprint.size() == 64 && data.documentFingerprint.matches('^[a-f0-9]{64}$') &&
+        data.algorithm == 'AES-256-GCM' &&
+        data.ivHex is string && data.ivHex.size() == 24 && data.ivHex.matches('^[a-f0-9]{24}$') &&
+        data.saltHex is string && data.saltHex.size() == 32 && data.saltHex.matches('^[a-f0-9]{32}$') &&
+        data.encryptedPayload is string && data.encryptedPayload.size() >= 24 && data.encryptedPayload.size() <= 8192 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
     }
 
     // -------------------------------------------------------------------------
@@ -356,6 +421,40 @@ service cloud.firestore {
           (existing().status != 'finalized' || isAdmin()) &&
           incoming().diff(existing()).affectedKeys().hasOnly(['notes']);
         allow delete: if isValidId(propertyId) && isValidId(auditDate) && isAdmin();
+      }
+
+      // Zero-Plaintext Encrypted Guest KYC & Passport Vault (Pillar 6 PII Isolation)
+      match /kycVault/{recordId} {
+        allow get: if isValidId(propertyId) && isValidId(recordId) && canAccessKycVault(propertyId);
+        allow list: if isValidId(propertyId) && canAccessKycVault(propertyId) &&
+          resource.data.propertyId == propertyId;
+        allow create: if isVerified() && isValidId(propertyId) && isValidId(recordId) &&
+          isValidKycVaultRecord(incoming(), propertyId, recordId) &&
+          incoming().status == 'verified' &&
+          incoming().verifiedByUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          canAccessKycVault(propertyId);
+        allow update: if isVerified() && isValidId(propertyId) && isValidId(recordId) &&
+          isValidKycVaultRecord(incoming(), propertyId, recordId) &&
+          incoming().id == existing().id &&
+          incoming().propertyId == existing().propertyId &&
+          incoming().bookingId == existing().bookingId &&
+          incoming().verifiedByUid == existing().verifiedByUid &&
+          incoming().documentFingerprint == existing().documentFingerprint &&
+          incoming().algorithm == existing().algorithm &&
+          incoming().ivHex == existing().ivHex &&
+          incoming().saltHex == existing().saltHex &&
+          incoming().encryptedPayload == existing().encryptedPayload &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (existing().status != 'revoked' || isAdmin()) &&
+          canAccessKycVault(propertyId) &&
+          (
+            isAdmin() ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['frroStatus', 'status', 'updatedAt'])
+          );
+        allow delete: if isValidId(propertyId) && isValidId(recordId) && isAdmin();
       }
     }
   }

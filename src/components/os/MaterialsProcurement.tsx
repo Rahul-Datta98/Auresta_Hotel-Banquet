@@ -138,37 +138,35 @@ export function MaterialsProcurement() {
 
   return (
     <div className="space-y-6">
-      {/* Header & Tabs */}
-      <div className="flex flex-wrap items-end justify-between gap-4 pb-5 border-b border-[#C8A24A]/20">
-        <div>
-          <p className="text-[11px] uppercase tracking-[0.22em] text-[#C8A24A]">
-            FX Material Management · Central Stores, PO &amp; GRN
-          </p>
-          <h2 className="font-serif text-3xl text-[#F8F5F0] mt-1">
-            Inventory Valuation, Purchase Orders &amp; Vendor Directory
-          </h2>
+      {/* Software Header & Tabs */}
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-[#E4E4E7]">
+        <div className="flex items-baseline gap-2.5">
+          <h1 className="text-xl font-semibold text-[#09090B] tracking-tight">Stores &amp; GRN</h1>
+          <span className="font-mono text-xs text-[#71717A] tabular-nums">
+            {valuation.skuCount} SKUs
+          </span>
         </div>
 
-        <div className="flex items-center gap-2 bg-[#141416] p-1 border border-[#C8A24A]/25">
+        <div className="flex items-center gap-1 rounded-md bg-white p-1 border border-[#E4E4E7]">
           <button
             type="button"
             onClick={() => setTab('stock')}
-            className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-medium whitespace-nowrap ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium whitespace-nowrap ${
               tab === 'stock'
-                ? 'bg-[#C8A24A] text-[#0A0A0B] font-semibold'
-                : 'text-[#F8F5F0]/75 hover:text-white'
+                ? 'bg-[#09090B] text-white'
+                : 'text-[#52525B] hover:text-[#09090B] hover:bg-[#F4F4F5]'
             }`}
           >
             <Package className="w-3.5 h-3.5" />
-            Stock Ledger ({valuation.skuCount})
+            Stock ({valuation.skuCount})
           </button>
           <button
             type="button"
             onClick={() => setTab('pos')}
-            className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-medium whitespace-nowrap ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium whitespace-nowrap ${
               tab === 'pos'
-                ? 'bg-[#C8A24A] text-[#0A0A0B] font-semibold'
-                : 'text-[#F8F5F0]/75 hover:text-white'
+                ? 'bg-[#09090B] text-white'
+                : 'text-[#52525B] hover:text-[#09090B] hover:bg-[#F4F4F5]'
             }`}
           >
             <ClipboardList className="w-3.5 h-3.5" />
@@ -177,10 +175,10 @@ export function MaterialsProcurement() {
           <button
             type="button"
             onClick={() => setTab('vendors')}
-            className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-medium whitespace-nowrap ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium whitespace-nowrap ${
               tab === 'vendors'
-                ? 'bg-[#C8A24A] text-[#0A0A0B] font-semibold'
-                : 'text-[#F8F5F0]/75 hover:text-white'
+                ? 'bg-[#09090B] text-white'
+                : 'text-[#52525B] hover:text-[#09090B] hover:bg-[#F4F4F5]'
             }`}
           >
             <Building2 className="w-3.5 h-3.5" />
@@ -190,7 +188,7 @@ export function MaterialsProcurement() {
       </div>
 
       {toast && (
-        <div className="p-3.5 bg-emerald-950/50 border border-emerald-500/40 text-xs text-emerald-300 flex items-center gap-2">
+        <div className="p-3.5 bg-emerald-50 border border-emerald-300 text-xs text-emerald-800 flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
           <span>{toast}</span>
         </div>
@@ -198,35 +196,35 @@ export function MaterialsProcurement() {
 
       {/* KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-[#141416] border border-[#C8A24A]/25 p-4">
-          <p className="text-[10px] uppercase tracking-[0.2em] text-[#E6CA7E]">
+        <div className="bg-white border border-[#D4D4D8] p-4">
+          <p className="text-[10px] uppercase tracking-[0.2em] text-[#09090B]">
             Central Store Valuation
           </p>
-          <p className="font-serif text-3xl text-[#F8F5F0] mt-1 tabular-nums">
+          <p className="font-serif text-3xl text-[#09090B] mt-1 tabular-nums">
             {formatINR(valuation.totalValuation)}
           </p>
         </div>
-        <div className="bg-[#141416] border border-amber-500/25 p-4">
-          <p className="text-[10px] uppercase tracking-[0.2em] text-amber-400">
+        <div className="bg-white border border-amber-300 p-4">
+          <p className="text-[10px] uppercase tracking-[0.2em] text-amber-700">
             Below Reorder Par
           </p>
-          <p className="font-serif text-3xl text-[#F8F5F0] mt-1 tabular-nums">
+          <p className="font-serif text-3xl text-[#09090B] mt-1 tabular-nums">
             {valuation.lowStockCount} SKUs
           </p>
         </div>
-        <div className="bg-[#141416] border border-white/10 p-4">
-          <p className="text-[10px] uppercase tracking-[0.2em] text-[#F8F5F0]/55">
+        <div className="bg-white border border-[#E4E4E7] p-4">
+          <p className="text-[10px] uppercase tracking-[0.2em] text-[#52525B]">
             Pending GRN POs
           </p>
-          <p className="font-serif text-3xl text-[#F8F5F0] mt-1 tabular-nums">
+          <p className="font-serif text-3xl text-[#09090B] mt-1 tabular-nums">
             {state.purchaseOrders.filter((p) => p.status !== 'Received (GRN)').length}
           </p>
         </div>
-        <div className="bg-[#141416] border border-white/10 p-4">
-          <p className="text-[10px] uppercase tracking-[0.2em] text-[#F8F5F0]/55">
+        <div className="bg-white border border-[#E4E4E7] p-4">
+          <p className="text-[10px] uppercase tracking-[0.2em] text-[#52525B]">
             Approved Suppliers
           </p>
-          <p className="font-serif text-3xl text-[#E6CA7E] mt-1 tabular-nums">
+          <p className="font-serif text-3xl text-[#09090B] mt-1 tabular-nums">
             {state.vendors.length}
           </p>
         </div>
@@ -244,8 +242,8 @@ export function MaterialsProcurement() {
                   onClick={() => setDeptFilter(dep)}
                   className={`px-3 py-1.5 text-xs border ${
                     deptFilter === dep
-                      ? 'bg-[#C8A24A] text-[#0A0A0B] border-[#C8A24A] font-semibold'
-                      : 'bg-[#141416] text-[#F8F5F0]/75 border-white/15'
+                      ? 'bg-[#09090B] text-white border-[#09090B] font-semibold'
+                      : 'bg-white text-[#27272A] border-[#E4E4E7]'
                   }`}
                 >
                   {dep}
@@ -253,10 +251,10 @@ export function MaterialsProcurement() {
               ))}
             </div>
 
-            <div className="bg-[#141416] border border-[#C8A24A]/20 overflow-x-auto">
+            <div className="bg-white border border-[#D4D4D8] overflow-x-auto">
               <table className="w-full text-xs text-left">
                 <thead>
-                  <tr className="border-b border-white/10 bg-[#0A0A0B] text-[#F8F5F0]/55 uppercase tracking-wider">
+                  <tr className="border-b border-[#E4E4E7] bg-[#FAFAFA] text-[#52525B] uppercase tracking-wider">
                     <th className="p-3.5">SKU &amp; Item</th>
                     <th className="p-3.5">Dept</th>
                     <th className="p-3.5 text-right">Stock</th>
@@ -265,31 +263,31 @@ export function MaterialsProcurement() {
                     <th className="p-3.5 text-right">Issue / In</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-white/10 tabular-nums">
+                <tbody className="divide-y divide-[#E4E4E7] tabular-nums">
                   {filteredStock.map((item) => {
                     const isLow = item.stock <= item.reorderLevel;
                     return (
-                      <tr key={item.id} className="hover:bg-white/[0.02]">
+                      <tr key={item.id} className="hover:bg-[#F4F4F5]">
                         <td className="p-3.5">
-                          <p className="text-sm font-medium text-[#F8F5F0]">{item.name}</p>
+                          <p className="text-sm font-medium text-[#09090B]">{item.name}</p>
                           <div className="flex items-center gap-2 mt-0.5 text-[10px]">
-                            <span className="font-mono text-[#E6CA7E]">{item.sku}</span>
+                            <span className="font-mono text-[#09090B]">{item.sku}</span>
                             {isLow && (
-                              <span className="inline-flex items-center gap-1 text-amber-400">
+                              <span className="inline-flex items-center gap-1 text-amber-700">
                                 <AlertTriangle className="w-3 h-3" /> Reorder &le; {item.reorderLevel}{' '}
                                 {item.unit}
                               </span>
                             )}
                           </div>
                         </td>
-                        <td className="p-3.5 text-[#F8F5F0]/65">{item.department}</td>
-                        <td className="p-3.5 text-right font-mono text-[#F8F5F0]">
+                        <td className="p-3.5 text-[#52525B]">{item.department}</td>
+                        <td className="p-3.5 text-right font-mono text-[#09090B]">
                           {item.stock} {item.unit}
                         </td>
-                        <td className="p-3.5 text-right font-mono text-[#F8F5F0]/70">
+                        <td className="p-3.5 text-right font-mono text-[#52525B]">
                           {formatINR(item.unitCost)}
                         </td>
-                        <td className="p-3.5 text-right font-mono text-[#C8A24A]">
+                        <td className="p-3.5 text-right font-mono text-[#09090B]">
                           {formatINR(item.stock * item.unitCost)}
                         </td>
                         <td className="p-3.5 text-right">
@@ -298,7 +296,7 @@ export function MaterialsProcurement() {
                               type="button"
                               onClick={() => updateInventoryStock(item.id, -1)}
                               aria-label={`Issue 1 ${item.name}`}
-                              className="p-1.5 bg-[#0A0A0B] border border-white/15 hover:border-[#C8A24A]"
+                              className="p-1.5 bg-[#FAFAFA] border border-[#E4E4E7] hover:border-[#09090B]"
                             >
                               <Minus className="w-3 h-3" />
                             </button>
@@ -306,7 +304,7 @@ export function MaterialsProcurement() {
                               type="button"
                               onClick={() => updateInventoryStock(item.id, 5)}
                               aria-label={`Restock 5 ${item.name}`}
-                              className="p-1.5 bg-[#0A0A0B] border border-white/15 hover:border-[#C8A24A]"
+                              className="p-1.5 bg-[#FAFAFA] border border-[#E4E4E7] hover:border-[#09090B]"
                             >
                               <Plus className="w-3 h-3" />
                             </button>
@@ -323,29 +321,29 @@ export function MaterialsProcurement() {
           {/* Add New SKU Form */}
           <form
             onSubmit={handleAddSku}
-            className="lg:col-span-4 bg-[#141416] border border-[#C8A24A]/25 p-5 space-y-3.5 text-xs"
+            className="lg:col-span-4 bg-white border border-[#D4D4D8] p-5 space-y-3.5 text-xs"
           >
-            <p className="text-[11px] uppercase tracking-[0.2em] text-[#C8A24A]">
+            <p className="text-[11px] uppercase tracking-[0.2em] text-[#09090B]">
               Add New Store SKU
             </p>
             <div className="grid grid-cols-2 gap-2.5">
               <div>
-                <label className="block text-[#F8F5F0]/65 mb-1">SKU Code *</label>
+                <label className="block text-[#52525B] mb-1">SKU Code *</label>
                 <input
                   type="text"
                   required
                   placeholder="KIT-GHEE-09"
                   value={skuCode}
                   onChange={(e) => setSkuCode(e.target.value)}
-                  className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0] font-mono uppercase"
+                  className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B] font-mono uppercase"
                 />
               </div>
               <div>
-                <label className="block text-[#F8F5F0]/65 mb-1">Department</label>
+                <label className="block text-[#52525B] mb-1">Department</label>
                 <select
                   value={skuDept}
                   onChange={(e) => setSkuDept(e.target.value as InventoryDepartment)}
-                  className="w-full px-2.5 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                  className="w-full px-2.5 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
                 >
                   {DEPARTMENTS.map((d) => (
                     <option key={d} value={d}>
@@ -356,57 +354,57 @@ export function MaterialsProcurement() {
               </div>
             </div>
             <div>
-              <label className="block text-[#F8F5F0]/65 mb-1">Item Name *</label>
+              <label className="block text-[#52525B] mb-1">Item Name *</label>
               <input
                 type="text"
                 required
                 placeholder="e.g. A2 Bilona Clarified Cow Ghee"
                 value={skuName}
                 onChange={(e) => setSkuName(e.target.value)}
-                className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
               />
             </div>
             <div className="grid grid-cols-2 gap-2.5">
               <div>
-                <label className="block text-[#F8F5F0]/65 mb-1">Opening Stock</label>
+                <label className="block text-[#52525B] mb-1">Opening Stock</label>
                 <input
                   type="number"
                   value={skuStock}
                   onChange={(e) => setSkuStock(e.target.value)}
-                  className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0] font-mono"
+                  className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B] font-mono"
                 />
               </div>
               <div>
-                <label className="block text-[#F8F5F0]/65 mb-1">Unit (kg/pcs/L)</label>
+                <label className="block text-[#52525B] mb-1">Unit (kg/pcs/L)</label>
                 <input
                   type="text"
                   value={skuUnit}
                   onChange={(e) => setSkuUnit(e.target.value)}
-                  className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                  className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
                 />
               </div>
               <div>
-                <label className="block text-[#F8F5F0]/65 mb-1">Unit Cost ₹</label>
+                <label className="block text-[#52525B] mb-1">Unit Cost ₹</label>
                 <input
                   type="number"
                   value={skuCost}
                   onChange={(e) => setSkuCost(e.target.value)}
-                  className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0] font-mono"
+                  className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B] font-mono"
                 />
               </div>
               <div>
-                <label className="block text-[#F8F5F0]/65 mb-1">Reorder Par</label>
+                <label className="block text-[#52525B] mb-1">Reorder Par</label>
                 <input
                   type="number"
                   value={skuReorder}
                   onChange={(e) => setSkuReorder(e.target.value)}
-                  className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0] font-mono"
+                  className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B] font-mono"
                 />
               </div>
             </div>
             <button
               type="submit"
-              className="w-full py-3 bg-[#C8A24A] text-[#0A0A0B] font-semibold uppercase tracking-[0.14em] hover:bg-[#E6CA7E]"
+              className="w-full py-3 bg-[#09090B] text-white font-semibold uppercase tracking-[0.14em] hover:bg-[#09090B]"
             >
               Add SKU to Store Ledger
             </button>
@@ -419,17 +417,17 @@ export function MaterialsProcurement() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <form
             onSubmit={handleCreatePo}
-            className="lg:col-span-4 bg-[#141416] border border-[#C8A24A]/25 p-5 space-y-3.5 text-xs"
+            className="lg:col-span-4 bg-white border border-[#D4D4D8] p-5 space-y-3.5 text-xs"
           >
-            <p className="text-[11px] uppercase tracking-[0.2em] text-[#C8A24A]">
+            <p className="text-[11px] uppercase tracking-[0.2em] text-[#09090B]">
               Issue New Purchase Order (PO)
             </p>
             <div>
-              <label className="block text-[#F8F5F0]/65 mb-1">Supplier / Vendor</label>
+              <label className="block text-[#52525B] mb-1">Supplier / Vendor</label>
               <select
                 value={poVendorId}
                 onChange={(e) => setPoVendorId(e.target.value)}
-                className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
               >
                 {state.vendors.map((v) => (
                   <option key={v.id} value={v.id}>
@@ -439,11 +437,11 @@ export function MaterialsProcurement() {
               </select>
             </div>
             <div>
-              <label className="block text-[#F8F5F0]/65 mb-1">Material / SKU</label>
+              <label className="block text-[#52525B] mb-1">Material / SKU</label>
               <select
                 value={poItemId}
                 onChange={(e) => setPoItemId(e.target.value)}
-                className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
               >
                 {state.inventory.map((i) => (
                   <option key={i.id} value={i.id}>
@@ -454,29 +452,29 @@ export function MaterialsProcurement() {
             </div>
             <div className="grid grid-cols-2 gap-2.5">
               <div>
-                <label className="block text-[#F8F5F0]/65 mb-1">Order Qty</label>
+                <label className="block text-[#52525B] mb-1">Order Qty</label>
                 <input
                   type="number"
                   min={1}
                   value={poQty}
                   onChange={(e) => setPoQty(e.target.value)}
-                  className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0] font-mono"
+                  className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B] font-mono"
                 />
               </div>
               <div>
-                <label className="block text-[#F8F5F0]/65 mb-1">Expected Delivery</label>
+                <label className="block text-[#52525B] mb-1">Expected Delivery</label>
                 <input
                   type="date"
                   value={poExpectedDate}
                   onChange={(e) => setPoExpectedDate(e.target.value)}
-                  className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                  className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
                 />
               </div>
             </div>
             <button
               type="submit"
               data-testid="create-po-btn"
-              className="w-full py-3 bg-[#C8A24A] text-[#0A0A0B] font-semibold uppercase tracking-[0.14em] hover:bg-[#E6CA7E]"
+              className="w-full py-3 bg-[#09090B] text-white font-semibold uppercase tracking-[0.14em] hover:bg-[#09090B]"
             >
               Generate Approved PO
             </button>
@@ -486,42 +484,42 @@ export function MaterialsProcurement() {
             {state.purchaseOrders.map((po) => (
               <div
                 key={po.id}
-                className="bg-[#141416] border border-white/10 p-5 space-y-3 text-xs"
+                className="bg-white border border-[#E4E4E7] p-5 space-y-3 text-xs"
               >
-                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-white/10 pb-3">
+                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#E4E4E7] pb-3">
                   <div>
                     <div className="flex items-center gap-2">
-                      <span className="font-mono text-sm font-semibold text-[#C8A24A]">
+                      <span className="font-mono text-sm font-semibold text-[#09090B]">
                         {po.poNumber}
                       </span>
                       <span
                         className={`px-2 py-0.5 text-[10px] uppercase tracking-wider border ${
                           po.status === 'Received (GRN)'
-                            ? 'bg-emerald-950/60 border-emerald-500/45 text-emerald-300'
+                            ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
                             : po.status === 'Approved'
-                              ? 'bg-sky-950/60 border-sky-400/45 text-sky-300'
-                              : 'bg-amber-950/50 border-amber-500/40 text-amber-300'
+                              ? 'bg-sky-50 border-sky-400/45 text-sky-800'
+                              : 'bg-amber-50 border-amber-300 text-amber-900'
                         }`}
                       >
                         {po.status}
                       </span>
                       {po.grnNumber && (
-                        <span className="font-mono text-[10px] text-emerald-400">
+                        <span className="font-mono text-[10px] text-emerald-700">
                           {po.grnNumber}
                         </span>
                       )}
                     </div>
-                    <p className="text-sm font-medium text-[#F8F5F0] mt-1">{po.vendorName}</p>
-                    <p className="text-[#F8F5F0]/50">
+                    <p className="text-sm font-medium text-[#09090B] mt-1">{po.vendorName}</p>
+                    <p className="text-[#71717A]">
                       Dept: {po.department} · Issued: {po.createdAt} · Expected: {po.expectedDate}
                     </p>
                   </div>
 
                   <div className="text-right tabular-nums">
-                    <p className="font-mono text-base font-semibold text-[#F8F5F0]">
+                    <p className="font-mono text-base font-semibold text-[#09090B]">
                       {formatINR(po.grandTotal)}
                     </p>
-                    <p className="text-[10px] text-[#F8F5F0]/50">
+                    <p className="text-[10px] text-[#71717A]">
                       Incl. GST {formatINR(po.gstAmount)}
                     </p>
                   </div>
@@ -531,7 +529,7 @@ export function MaterialsProcurement() {
                   {po.items.map((it) => (
                     <div
                       key={it.inventoryItemId}
-                      className="flex justify-between text-[#F8F5F0]/80 tabular-nums"
+                      className="flex justify-between text-[#27272A] tabular-nums"
                     >
                       <span>
                         {it.quantity} {it.unit} × {it.itemName} (@ {formatINR(it.unitCost)})
@@ -542,12 +540,12 @@ export function MaterialsProcurement() {
                 </div>
 
                 {po.status !== 'Received (GRN)' && (
-                  <div className="pt-2 border-t border-white/10 flex flex-wrap justify-end gap-2">
+                  <div className="pt-2 border-t border-[#E4E4E7] flex flex-wrap justify-end gap-2">
                     {po.status === 'Draft' && (
                       <button
                         type="button"
                         onClick={() => updatePoStatus(po.id, 'Approved')}
-                        className="px-3.5 py-2 border border-sky-400/45 text-sky-300 hover:bg-sky-950/50 uppercase tracking-wider font-semibold"
+                        className="px-3.5 py-2 border border-sky-400/45 text-sky-800 hover:bg-sky-50 uppercase tracking-wider font-semibold"
                       >
                         Approve PO
                       </button>
@@ -574,29 +572,29 @@ export function MaterialsProcurement() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <form
             onSubmit={handleAddVendor}
-            className="lg:col-span-4 bg-[#141416] border border-[#C8A24A]/25 p-5 space-y-3 text-xs"
+            className="lg:col-span-4 bg-white border border-[#D4D4D8] p-5 space-y-3 text-xs"
           >
-            <p className="text-[11px] uppercase tracking-[0.2em] text-[#C8A24A]">
+            <p className="text-[11px] uppercase tracking-[0.2em] text-[#09090B]">
               Onboard New Supplier
             </p>
             <div>
-              <label className="block text-[#F8F5F0]/65 mb-1">Vendor Company Name *</label>
+              <label className="block text-[#52525B] mb-1">Vendor Company Name *</label>
               <input
                 type="text"
                 required
                 placeholder="e.g. Agartala Fine Dairy & Artisanal Cheese"
                 value={venName}
                 onChange={(e) => setVenName(e.target.value)}
-                className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
               />
             </div>
             <div className="grid grid-cols-2 gap-2.5">
               <div>
-                <label className="block text-[#F8F5F0]/65 mb-1">Category</label>
+                <label className="block text-[#52525B] mb-1">Category</label>
                 <select
                   value={venCategory}
                   onChange={(e) => setVenCategory(e.target.value as InventoryDepartment)}
-                  className="w-full px-2.5 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                  className="w-full px-2.5 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
                 >
                   {DEPARTMENTS.map((d) => (
                     <option key={d} value={d}>
@@ -606,68 +604,68 @@ export function MaterialsProcurement() {
                 </select>
               </div>
               <div>
-                <label className="block text-[#F8F5F0]/65 mb-1">Credit Days</label>
+                <label className="block text-[#52525B] mb-1">Credit Days</label>
                 <input
                   type="number"
                   value={venCreditDays}
                   onChange={(e) => setVenCreditDays(e.target.value)}
-                  className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0] font-mono"
+                  className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B] font-mono"
                 />
               </div>
             </div>
             <div>
-              <label className="block text-[#F8F5F0]/65 mb-1">Contact Person *</label>
+              <label className="block text-[#52525B] mb-1">Contact Person *</label>
               <input
                 type="text"
                 required
                 value={venContact}
                 onChange={(e) => setVenContact(e.target.value)}
-                className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
               />
             </div>
             <div className="grid grid-cols-2 gap-2.5">
               <div>
-                <label className="block text-[#F8F5F0]/65 mb-1">Phone</label>
+                <label className="block text-[#52525B] mb-1">Phone</label>
                 <input
                   type="tel"
                   value={venPhone}
                   onChange={(e) => setVenPhone(e.target.value)}
-                  className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                  className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
                 />
               </div>
               <div>
-                <label className="block text-[#F8F5F0]/65 mb-1">Email</label>
+                <label className="block text-[#52525B] mb-1">Email</label>
                 <input
                   type="email"
                   value={venEmail}
                   onChange={(e) => setVenEmail(e.target.value)}
-                  className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                  className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
                 />
               </div>
             </div>
             <div>
-              <label className="block text-[#F8F5F0]/65 mb-1">Supplier GSTIN *</label>
+              <label className="block text-[#52525B] mb-1">Supplier GSTIN *</label>
               <input
                 type="text"
                 required
                 placeholder="16AABCV1234K1Z5"
                 value={venGstin}
                 onChange={(e) => setVenGstin(e.target.value)}
-                className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0] font-mono uppercase"
+                className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B] font-mono uppercase"
               />
             </div>
             <div>
-              <label className="block text-[#F8F5F0]/65 mb-1">City / Location</label>
+              <label className="block text-[#52525B] mb-1">City / Location</label>
               <input
                 type="text"
                 value={venCity}
                 onChange={(e) => setVenCity(e.target.value)}
-                className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
               />
             </div>
             <button
               type="submit"
-              className="w-full py-3 bg-[#C8A24A] text-[#0A0A0B] font-semibold uppercase tracking-[0.14em] hover:bg-[#E6CA7E]"
+              className="w-full py-3 bg-[#09090B] text-white font-semibold uppercase tracking-[0.14em] hover:bg-[#09090B]"
             >
               Register Supplier
             </button>
@@ -677,24 +675,24 @@ export function MaterialsProcurement() {
             {state.vendors.map((v) => (
               <div
                 key={v.id}
-                className="bg-[#141416] border border-white/10 p-5 space-y-2.5 text-xs"
+                className="bg-white border border-[#E4E4E7] p-5 space-y-2.5 text-xs"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <span className="text-[10px] uppercase tracking-wider text-[#E6CA7E]">
+                    <span className="text-[10px] uppercase tracking-wider text-[#09090B]">
                       {v.category}
                     </span>
-                    <h4 className="font-serif text-lg text-[#F8F5F0] mt-0.5">{v.name}</h4>
+                    <h4 className="font-serif text-lg text-[#09090B] mt-0.5">{v.name}</h4>
                   </div>
-                  <span className="font-mono text-[11px] px-2 py-0.5 bg-[#0A0A0B] border border-[#C8A24A]/35 text-[#E6CA7E]">
+                  <span className="font-mono text-[11px] px-2 py-0.5 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]">
                     {v.creditDays}d Credit
                   </span>
                 </div>
-                <p className="text-[#F8F5F0]/70">
+                <p className="text-[#52525B]">
                   {v.contactPerson} · {v.phone}
                 </p>
-                <p className="text-[#F8F5F0]/50">{v.city}</p>
-                <p className="font-mono text-[11px] text-emerald-300 pt-2 border-t border-white/10">
+                <p className="text-[#71717A]">{v.city}</p>
+                <p className="font-mono text-[11px] text-emerald-800 pt-2 border-t border-[#E4E4E7]">
                   GSTIN: {v.gstin}
                 </p>
               </div>

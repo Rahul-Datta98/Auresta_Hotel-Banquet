@@ -465,7 +465,7 @@ test('buildWindowsDesktopLauncherBat emits valid Windows CRLF launcher pointing 
   assert.ok(!bat.includes('&')); // stripped special chars from title
 });
 
-test('countHotelRecords aggregates all operational ERP collections', () => {
+test('countHotelRecords aggregates all operational ERP collections including conciergeRequests', () => {
   const emptyCollections = {
     rooms: [{}, {}],
     menuItems: [{}, {}, {}],
@@ -485,7 +485,15 @@ test('countHotelRecords aggregates all operational ERP collections', () => {
     staffMembers: [{}],
     maintenanceTickets: [],
     lostAndFound: [],
+    conciergeRequests: [{}, {}],
   } as unknown as AurestaState;
-  assert.equal(countHotelRecords(emptyCollections), 14);
+  assert.equal(countHotelRecords(emptyCollections), 16);
+
+  // Legacy backup missing conciergeRequests / maintenanceTickets must not throw
+  const legacyPartial = {
+    rooms: [{}],
+    menuItems: [{}],
+  } as unknown as AurestaState;
+  assert.equal(countHotelRecords(legacyPartial), 2);
 });
 

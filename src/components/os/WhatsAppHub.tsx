@@ -148,76 +148,69 @@ export function WhatsAppHub() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4 pb-5 border-b border-[#C8A24A]/20">
-        <div>
-          <p className="text-[11px] uppercase tracking-[0.22em] text-[#C8A24A]">
-            Live Server Sync &amp; WhatsApp Automation Engine
-          </p>
-          <h2 className="font-serif text-3xl text-[#F8F5F0] mt-1">
-            Multi-Tab Real-Time Bus &amp; Instant Dispatch Rules
-          </h2>
+      {/* Software Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-[#E4E4E7]">
+        <div className="flex items-baseline gap-2.5">
+          <h1 className="text-xl font-semibold text-[#09090B] tracking-tight">WhatsApp Desk</h1>
+          <span className="font-mono text-xs text-[#71717A] tabular-nums">
+            {connectedTabsHint} active terminal{connectedTabsHint > 1 ? 's' : ''}
+          </span>
         </div>
 
         <button
           type="button"
           onClick={() => handlePreviewTrigger('daily_pnl')}
-          className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#C8A24A] text-[#0A0A0B] hover:bg-[#A88332] transition-colors text-xs font-semibold uppercase tracking-[0.14em]"
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-[#09090B] text-white hover:bg-[#27272A] transition-colors text-xs font-medium whitespace-nowrap"
         >
           <Send className="w-3.5 h-3.5" />
-          Dispatch Daily P&amp;L Digest
+          Send Daily P&amp;L
         </button>
       </div>
 
       {/* Live Sync Bus + Phone Config */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Live Server Sync Bus */}
-        <div className="lg:col-span-5 bg-[#141416] border border-[#C8A24A]/25 p-6 space-y-5">
-          <div className="flex items-center justify-between border-b border-white/10 pb-4">
+        <div className="lg:col-span-5 bg-white border border-[#D4D4D8] p-6 space-y-5">
+          <div className="flex items-center justify-between border-b border-[#E4E4E7] pb-4">
             <div className="flex items-center gap-2.5">
-              <Radio className="w-4 h-4 text-emerald-400" />
-              <h3 className="font-serif text-2xl text-[#F8F5F0]">Live Sync Engine</h3>
+              <Radio className="w-4 h-4 text-emerald-700" />
+              <h3 className="font-serif text-2xl text-[#09090B]">Live Sync Engine</h3>
             </div>
-            <span className="font-mono text-[11px] text-emerald-400 uppercase">
+            <span className="font-mono text-[11px] text-emerald-700 uppercase">
               {syncStatus === 'syncing' ? 'Syncing…' : 'Connected'}
             </span>
           </div>
 
           <div className="space-y-3 text-xs">
-            <div className="flex justify-between py-2 border-b border-white/10">
-              <span className="text-[#F8F5F0]/60">Sync Transport</span>
-              <span className="font-mono text-[#F8F5F0]">BroadcastChannel + localStorage</span>
+            <div className="flex justify-between py-2 border-b border-[#E4E4E7]">
+              <span className="text-[#52525B]">Sync Transport</span>
+              <span className="font-mono text-[#09090B]">BroadcastChannel + localStorage</span>
             </div>
-            <div className="flex justify-between py-2 border-b border-white/10">
-              <span className="text-[#F8F5F0]/60">Active Terminals Detected</span>
-              <span className="font-mono text-[#C8A24A] tabular-nums">
+            <div className="flex justify-between py-2 border-b border-[#E4E4E7]">
+              <span className="text-[#52525B]">Active Terminals Detected</span>
+              <span className="font-mono text-[#09090B] tabular-nums">
                 {connectedTabsHint} Browser Tab{connectedTabsHint > 1 ? 's' : ''}
               </span>
             </div>
-            <div className="flex justify-between py-2 border-b border-white/10">
-              <span className="text-[#F8F5F0]/60">Last State Commit</span>
-              <span className="font-mono text-[#F8F5F0] tabular-nums">{state.lastSyncedAt}</span>
+            <div className="flex justify-between py-2 border-b border-[#E4E4E7]">
+              <span className="text-[#52525B]">Last State Commit</span>
+              <span className="font-mono text-[#09090B] tabular-nums">{state.lastSyncedAt}</span>
             </div>
           </div>
 
-          <p className="text-xs text-[#F8F5F0]/60 leading-relaxed">
-            Every booking made on the Guest Portal, KOT fired in POS, or folio payment recorded at
-            Reception synchronizes instantaneously across open browser tabs without page reloads.
-          </p>
-
-          <div className="flex flex-wrap gap-2.5 pt-2">
+          <div className="flex flex-wrap gap-2 pt-1">
             <button
               type="button"
               onClick={broadcastSyncPing}
-              className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#0A0A0B] border border-[#C8A24A]/45 text-[#C8A24A] hover:bg-[#C8A24A] hover:text-[#0A0A0B] transition-colors text-xs font-medium"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B] hover:border-[#09090B] transition-colors text-xs font-medium"
             >
               <RefreshCw className="w-3.5 h-3.5" />
-              Test Cross-Tab Sync Ping
+              Test Sync Ping
             </button>
             <button
               type="button"
               onClick={resetDemoData}
-              className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#0A0A0B] border border-white/15 text-[#F8F5F0]/75 hover:border-red-400 hover:text-red-300 transition-colors text-xs font-medium"
+              className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#FAFAFA] border border-[#E4E4E7] text-[#27272A] hover:border-red-400 hover:text-rose-800 transition-colors text-xs font-medium"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               Reset Seed Data
@@ -228,21 +221,21 @@ export function WhatsAppHub() {
         {/* Configurable Owner & Reception WhatsApp Numbers */}
         <form
           onSubmit={handleSaveNumbers}
-          className="lg:col-span-7 bg-[#141416] border border-[#C8A24A]/25 p-6 space-y-5"
+          className="lg:col-span-7 bg-white border border-[#D4D4D8] p-6 space-y-5"
         >
-          <div className="flex items-center justify-between border-b border-white/10 pb-4">
+          <div className="flex items-center justify-between border-b border-[#E4E4E7] pb-4">
             <div className="flex items-center gap-2.5">
-              <Settings2 className="w-4 h-4 text-[#C8A24A]" />
-              <h3 className="font-serif text-2xl text-[#F8F5F0]">
+              <Settings2 className="w-4 h-4 text-[#09090B]" />
+              <h3 className="font-serif text-2xl text-[#09090B]">
                 WhatsApp Gateway Endpoints
               </h3>
             </div>
-            <span className="text-xs text-[#C8A24A]">Direct wa.me Dispatch Ready</span>
+            <span className="text-xs text-[#09090B]">Direct wa.me Dispatch Ready</span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label htmlFor="wa-owner-phone" className="block text-xs text-[#F8F5F0]/65 mb-1.5">
+              <label htmlFor="wa-owner-phone" className="block text-xs text-[#52525B] mb-1.5">
                 Owner / Managing Director WhatsApp
               </label>
               <input
@@ -250,14 +243,14 @@ export function WhatsAppHub() {
                 type="tel"
                 value={ownerPhone}
                 onChange={(e) => setOwnerPhone(e.target.value)}
-                className="w-full px-3.5 py-2.5 bg-[#0A0A0B] border border-[#C8A24A]/25 text-sm font-mono text-[#F8F5F0] tabular-nums focus:outline-none focus:border-[#C8A24A]"
+                className="w-full px-3.5 py-2.5 bg-[#FAFAFA] border border-[#D4D4D8] text-sm font-mono text-[#09090B] tabular-nums focus:outline-none focus:border-[#09090B]"
               />
-              <p className="text-[11px] text-[#F8F5F0]/45 mt-1">
+              <p className="text-[11px] text-[#71717A] mt-1">
                 Receives High-Value Banquet Leads &amp; Daily Closing P&amp;L.
               </p>
             </div>
             <div>
-              <label htmlFor="wa-reception-phone" className="block text-xs text-[#F8F5F0]/65 mb-1.5">
+              <label htmlFor="wa-reception-phone" className="block text-xs text-[#52525B] mb-1.5">
                 Front Desk / Reception WhatsApp
               </label>
               <input
@@ -265,9 +258,9 @@ export function WhatsAppHub() {
                 type="tel"
                 value={receptionPhone}
                 onChange={(e) => setReceptionPhone(e.target.value)}
-                className="w-full px-3.5 py-2.5 bg-[#0A0A0B] border border-[#C8A24A]/25 text-sm font-mono text-[#F8F5F0] tabular-nums focus:outline-none focus:border-[#C8A24A]"
+                className="w-full px-3.5 py-2.5 bg-[#FAFAFA] border border-[#D4D4D8] text-sm font-mono text-[#09090B] tabular-nums focus:outline-none focus:border-[#09090B]"
               />
-              <p className="text-[11px] text-[#F8F5F0]/45 mt-1">
+              <p className="text-[11px] text-[#71717A] mt-1">
                 Receives New Room Booking Alerts &amp; Low Inventory triggers.
               </p>
             </div>
@@ -276,12 +269,12 @@ export function WhatsAppHub() {
           <div className="flex items-center gap-4">
             <button
               type="submit"
-              className="px-5 py-2.5 bg-[#C8A24A] text-[#0A0A0B] hover:bg-[#A88332] transition-colors text-xs font-semibold uppercase tracking-[0.14em]"
+              className="px-5 py-2.5 bg-[#09090B] text-white hover:bg-[#27272A] transition-colors text-xs font-semibold uppercase tracking-[0.14em]"
             >
               Save Gateway Numbers
             </button>
             {savedNotice && (
-              <span className="inline-flex items-center gap-1.5 text-xs text-emerald-400">
+              <span className="inline-flex items-center gap-1.5 text-xs text-emerald-700">
                 <Check className="w-4 h-4" />
                 Saved &amp; synced across terminals
               </span>
@@ -291,12 +284,12 @@ export function WhatsAppHub() {
       </div>
 
       {/* 5 Toggleable Auto-Triggers */}
-      <div className="bg-[#141416] border border-[#C8A24A]/20 p-6 space-y-4">
-        <p className="text-xs uppercase tracking-[0.2em] text-[#C8A24A]">
+      <div className="bg-white border border-[#D4D4D8] p-6 space-y-4">
+        <p className="text-xs uppercase tracking-[0.2em] text-[#09090B]">
           Automated WhatsApp Dispatch Rules
         </p>
 
-        <div className="divide-y divide-white/10">
+        <div className="divide-y divide-[#E4E4E7]">
           {state.whatsappConfig.triggers.map((trigger) => (
             <div
               key={trigger.id}
@@ -304,19 +297,19 @@ export function WhatsAppHub() {
             >
               <div className="space-y-1">
                 <div className="flex items-center gap-3">
-                  <h4 className="text-sm font-medium text-[#F8F5F0]">{trigger.label}</h4>
-                  <span className="text-[11px] text-[#F8F5F0]/45 uppercase tracking-wider">
+                  <h4 className="text-sm font-medium text-[#09090B]">{trigger.label}</h4>
+                  <span className="text-[11px] text-[#71717A] uppercase tracking-wider">
                     Target: {trigger.recipient}
                   </span>
                 </div>
-                <p className="text-xs text-[#F8F5F0]/60">{trigger.description}</p>
+                <p className="text-xs text-[#52525B]">{trigger.description}</p>
               </div>
 
               <div className="flex items-center gap-3 shrink-0">
                 <button
                   type="button"
                   onClick={() => handlePreviewTrigger(trigger.id)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#0A0A0B] border border-[#C8A24A]/35 text-xs text-[#C8A24A] hover:bg-[#C8A24A] hover:text-[#0A0A0B] transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-xs text-[#09090B] hover:bg-[#09090B] hover:text-white transition-colors whitespace-nowrap"
                 >
                   <MessageCircle className="w-3.5 h-3.5" />
                   Preview &amp; Send
@@ -329,8 +322,8 @@ export function WhatsAppHub() {
                   onClick={() => toggleWhatsAppTrigger(trigger.id)}
                   className={`px-3.5 py-2 text-xs font-semibold uppercase tracking-wider border transition-colors whitespace-nowrap ${
                     trigger.enabled
-                      ? 'bg-emerald-950/50 border-emerald-500/45 text-emerald-300'
-                      : 'bg-[#0A0A0B] border-white/15 text-[#F8F5F0]/45'
+                      ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                      : 'bg-[#FAFAFA] border-[#E4E4E7] text-[#71717A]'
                   }`}
                 >
                   {trigger.enabled ? 'Active' : 'Paused'}
@@ -342,29 +335,29 @@ export function WhatsAppHub() {
       </div>
 
       {/* Dispatch Log */}
-      <div className="bg-[#141416] border border-[#C8A24A]/20 p-6 space-y-4">
+      <div className="bg-white border border-[#D4D4D8] p-6 space-y-4">
         <div className="flex items-center justify-between">
-          <p className="text-xs uppercase tracking-[0.2em] text-[#C8A24A]">
+          <p className="text-xs uppercase tracking-[0.2em] text-[#09090B]">
             Recent WhatsApp Dispatch Audit Trail
           </p>
-          <span className="font-mono text-xs text-[#F8F5F0]/50 tabular-nums">
+          <span className="font-mono text-xs text-[#71717A] tabular-nums">
             {state.whatsappConfig.logs.length} Dispatches
           </span>
         </div>
 
-        <div className="divide-y divide-white/10">
+        <div className="divide-y divide-[#E4E4E7]">
           {state.whatsappConfig.logs.map((log) => (
             <div key={log.id} className="py-3 flex flex-wrap items-start justify-between gap-2 text-xs">
               <div>
-                <p className="text-[#F8F5F0] font-medium">
+                <p className="text-[#09090B] font-medium">
                   {log.triggerType}{' '}
-                  <span className="text-[#F8F5F0]/50 font-normal">
+                  <span className="text-[#71717A] font-normal">
                     → {log.recipientName} ({log.recipientPhone})
                   </span>
                 </p>
-                <p className="text-[#F8F5F0]/55 mt-0.5">{log.preview}</p>
+                <p className="text-[#52525B] mt-0.5">{log.preview}</p>
               </div>
-              <span className="font-mono text-[#C8A24A] tabular-nums">{log.timestamp}</span>
+              <span className="font-mono text-[#09090B] tabular-nums">{log.timestamp}</span>
             </div>
           ))}
         </div>

@@ -567,7 +567,11 @@ function AurestaMapContent({
 type DossierTab = 'overview' | 'photos' | 'reviews';
 
 export function GoogleMapsShowcase() {
-  const apiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined;
+  const rawApiKey = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined)?.trim();
+  const apiKey =
+    rawApiKey && rawApiKey !== 'MY_GOOGLE_MAPS_API_KEY' && rawApiKey.length > 10
+      ? rawApiKey
+      : undefined;
 
   const [placeData, setPlaceData] = useState<LivePlaceDetails | null>(null);
   const [placeLoading, setPlaceLoading] = useState(Boolean(apiKey));
@@ -1067,13 +1071,42 @@ export function GoogleMapsShowcase() {
                               </p>
                             ) : (
                               <p className="text-[10px] text-[#F6F2EA]/45 mt-0.5">
-                                {active && routeLoading ? 'Calculating…' : 'Plot live route'}
+                                {active && routeLoading
+                                  ? 'Calculating…'
+                                  : apiKey
+                                  ? 'Plot live route'
+                                  : active
+                                  ? 'Directions ready below'
+                                  : 'Get directions link'}
                               </p>
                             )}
                           </button>
                         );
                       })}
                     </div>
+                    {!apiKey && selectedOriginId && (() => {
+                      const chosen = ARRIVAL_ORIGINS.find((o) => o.id === selectedOriginId);
+                      if (!chosen) return null;
+                      const dirUrl = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(
+                        chosen.query
+                      )}&destination=${HOTEL_MAP_COORDS.lat},${HOTEL_MAP_COORDS.lng}`;
+                      return (
+                        <div className="mt-3 p-3 bg-[#1D1810]/80 border border-[#C8A24A]/45 flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <span className="text-[#F6F2EA]/85">
+                            Route from <strong className="text-[#E6CA7E]">{chosen.label}</strong>
+                          </span>
+                          <a
+                            href={dirUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#E6CA7E] hover:underline"
+                          >
+                            Open Directions
+                            <ExternalLink className="w-3 h-3" />
+                          </a>
+                        </div>
+                      );
+                    })()}
                   </div>
                 </div>
               )}

@@ -40,27 +40,22 @@ export function AdminAuthGate({ onBackToGuest }: AdminAuthGateProps) {
 
   const [authTab, setAuthTab] = useState<'password' | 'pin'>('password');
 
-  // Claim / First-run setup state
   const [setupName, setSetupName] = useState('Vikramaditya Roy');
   const [setupUser, setSetupUser] = useState('gm@hotelauresta.com');
   const [setupPassword, setSetupPassword] = useState('');
   const [setupConfirm, setSetupConfirm] = useState('');
   const [setupPin, setSetupPin] = useState('');
 
-  // Login state
   const [username, setUsername] = useState(() => vault.credentials[0]?.username || '');
   const [password, setPassword] = useState('');
   const [pin, setPin] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
-  // Hidden honeypot trap field (invisible to humans, caught if filled by automated bots)
   const [honeypot, setHoneypot] = useState('');
-
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lockoutSeconds, setLockoutSeconds] = useState(0);
 
-  // Discreet triple-click detector on "Author" version mark
   const authorClicksRef = useRef<number[]>([]);
 
   useEffect(() => {
@@ -164,12 +159,10 @@ export function AdminAuthGate({ onBackToGuest }: AdminAuthGateProps) {
 
   if (!vaultReady) {
     return (
-      <div className="min-h-screen bg-[#08080A] flex items-center justify-center p-6 text-[#F6F2EA]">
-        <div className="text-center space-y-3">
-          <AurestaCrest className="w-8 h-10 mx-auto animate-pulse" />
-          <p className="text-xs uppercase tracking-[0.24em] text-[#E6CA7E]">
-            Decrypting Local Security Vault…
-          </p>
+      <div className="min-h-screen bg-[#F4F4F5] flex items-center justify-center p-6 text-[#09090B]">
+        <div className="text-center space-y-2">
+          <AurestaCrest monochrome className="w-7 h-9 mx-auto animate-pulse" />
+          <p className="text-xs font-medium text-[#52525B]">Loading security vault…</p>
         </div>
       </div>
     );
@@ -178,32 +171,26 @@ export function AdminAuthGate({ onBackToGuest }: AdminAuthGateProps) {
   return (
     <div
       data-testid="admin-auth-gate"
-      className="min-h-screen bg-[#070709] text-[#F6F2EA] flex flex-col justify-between p-4 sm:p-8 relative overflow-hidden"
+      className="erp-mono-shell min-h-screen bg-[#F4F4F5] text-[#09090B] flex flex-col justify-between p-4 sm:p-6"
     >
-      {/* Subtle Architectural Radial Glow */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_at_top,rgba(200,162,74,0.11),transparent_58%)]"
-      />
-
-      {/* Top Minimal Header */}
-      <div className="relative z-10 max-w-5xl w-full mx-auto flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <AurestaCrest className="w-6 h-8 shrink-0" />
-          <div>
-            <p className="font-ceremonial text-sm tracking-[0.18em] uppercase text-[#F6F2EA]">
+      {/* Top Minimal Software Header */}
+      <div className="max-w-5xl w-full mx-auto flex items-center justify-between gap-4">
+        <div className="flex items-center gap-2.5">
+          <AurestaCrest monochrome className="w-5 h-7 shrink-0" />
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-semibold text-[#09090B]">
               {state.propertyConfig.hotelName}
-            </p>
-            <p className="text-[10px] uppercase tracking-[0.2em] text-[#E6CA7E]/80">
-              AurestaOS · Protected Management Terminal
-            </p>
+            </span>
+            <span className="font-mono text-[10px] font-medium px-1.5 py-0.5 rounded bg-white border border-[#E4E4E7] text-[#52525B]">
+              ERP
+            </span>
           </div>
         </div>
         {onBackToGuest && (
           <button
             type="button"
             onClick={onBackToGuest}
-            className="glass-hover-btn inline-flex items-center gap-2 px-3.5 py-2 border border-white/15 text-[11px] uppercase tracking-[0.14em] text-[#F6F2EA]/80 hover:text-[#E6CA7E]"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-white border border-[#E4E4E7] text-xs font-medium text-[#27272A] hover:border-[#09090B] hover:text-[#09090B] transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             Guest Website
@@ -211,46 +198,46 @@ export function AdminAuthGate({ onBackToGuest }: AdminAuthGateProps) {
         )}
       </div>
 
-      {/* Center Auth Vault Card */}
+      {/* Center Sign-In Card */}
       <motion.div
-        initial={{ opacity: 0, y: 14 }}
+        initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.24 }}
-        className="relative z-10 max-w-lg w-full mx-auto my-8 bg-[#101014]/92 backdrop-blur-xl border border-[#C8A24A]/35 shadow-[0_32px_90px_rgba(0,0,0,0.85)]"
+        transition={{ duration: 0.2 }}
+        className="max-w-md w-full mx-auto my-6 rounded-lg bg-white border border-[#D4D4D8] shadow-[0_12px_36px_rgba(9,9,11,0.08)] overflow-hidden"
       >
-        <div className="px-6 py-5 border-b border-white/10 bg-[#0B0B0E]/85 flex items-start justify-between gap-4">
+        <div className="px-6 py-4 border-b border-[#E4E4E7] flex items-center justify-between gap-3">
           <div>
-            <p className="text-[10px] uppercase tracking-[0.24em] text-[#E6CA7E] flex items-center gap-1.5">
-              <Lock className="w-3 h-3" />
-              {isVaultInitialized ? 'Encrypted ERP Sign-In' : 'First-Run Security Setup'}
-            </p>
-            <h1 className="font-serif text-2xl sm:text-3xl text-[#F6F2EA] mt-1">
-              {isVaultInitialized ? 'Unlock Hotel ERP Console' : 'Claim Master Admin Vault'}
+            <h1 className="text-lg font-semibold text-[#09090B]">
+              {isVaultInitialized ? 'Hotel ERP Sign-In' : 'Initialize Admin Vault'}
             </h1>
+            <p className="text-xs text-[#71717A] mt-0.5">
+              {isVaultInitialized
+                ? 'Authenticate to open property operations'
+                : 'Set master administrator credentials'}
+            </p>
           </div>
           <span
-            className={`px-2.5 py-1 text-[10px] font-mono uppercase border shrink-0 ${
+            className={`px-2 py-0.5 rounded text-[10px] font-mono border shrink-0 ${
               isOnline
-                ? 'border-emerald-500/35 bg-emerald-950/35 text-emerald-300'
-                : 'border-amber-500/35 bg-amber-950/35 text-amber-300'
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                : 'border-amber-200 bg-amber-50 text-amber-900'
             }`}
           >
-            {isOnline ? 'Cloud + Local' : 'Offline Vault'}
+            {isOnline ? 'Online' : 'Offline'}
           </span>
         </div>
 
-        <div className="p-6 space-y-5">
-          {/* Rate-Limit Lockout Countdown Banner */}
+        <div className="p-6 space-y-4">
           {lockoutSeconds > 0 && (
             <div
               role="alert"
               data-testid="auth-lockout-banner"
-              className="p-3.5 bg-rose-950/55 border border-rose-500/50 text-xs text-rose-200 flex items-center justify-between gap-3"
+              className="p-3 rounded-md bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-center gap-2"
             >
-              <span className="flex items-center gap-2">
-                <Timer className="w-4 h-4 text-rose-400 shrink-0" />
-                Rate-limit shield active. Try again in{' '}
-                <strong className="font-mono text-white tabular-nums">{lockoutSeconds}s</strong>.
+              <Timer className="w-4 h-4 text-rose-700 shrink-0" />
+              <span>
+                Too many attempts. Retry in{' '}
+                <strong className="font-mono tabular-nums">{lockoutSeconds}s</strong>.
               </span>
             </div>
           )}
@@ -259,23 +246,15 @@ export function AdminAuthGate({ onBackToGuest }: AdminAuthGateProps) {
             <div
               role="alert"
               data-testid="auth-error-alert"
-              className="p-3.5 bg-rose-950/45 border border-rose-500/45 text-xs text-rose-200 flex items-start gap-2"
+              className="p-3 rounded-md bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-start gap-2"
             >
-              <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+              <AlertTriangle className="w-4 h-4 text-rose-700 shrink-0 mt-0.5" />
               <span>{error}</span>
             </div>
           )}
 
           {!isVaultInitialized ? (
-            /* FIRST-RUN MASTER ADMIN PASSWORD SETUP (ZERO HARDCODED CREDENTIALS) */
-            <form onSubmit={handleClaimSubmit} className="space-y-4 text-xs">
-              <p className="text-[#F6F2EA]/70 leading-relaxed">
-                Set your property&rsquo;s Master Administrator password to lock Front Desk PMS,
-                POS, GST Billing, and Staff settings. Stored locally using 120,000-round
-                PBKDF2-SHA-256 cryptography so it works 100% offline on PC and phone.
-              </p>
-
-              {/* Honeypot anti-bot trap (screen-reader & visually hidden) */}
+            <form onSubmit={handleClaimSubmit} className="space-y-3.5 text-xs">
               <div className="sr-only" aria-hidden="true">
                 <label htmlFor="hp-company-url">Company Website</label>
                 <input
@@ -291,8 +270,8 @@ export function AdminAuthGate({ onBackToGuest }: AdminAuthGateProps) {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label htmlFor="claim-name" className="block text-[#F6F2EA]/70 mb-1">
-                    GM / Owner Full Name *
+                  <label htmlFor="claim-name" className="block font-medium text-[#3F3F46] mb-1">
+                    Full Name
                   </label>
                   <input
                     id="claim-name"
@@ -300,12 +279,12 @@ export function AdminAuthGate({ onBackToGuest }: AdminAuthGateProps) {
                     required
                     value={setupName}
                     onChange={(e) => setSetupName(e.target.value)}
-                    className="w-full px-3 py-2.5 bg-[#09090C] border border-white/15 text-[#F6F2EA] focus:outline-none focus:border-[#C8A24A]"
+                    className="w-full px-3 py-2 bg-white border border-[#D4D4D8] text-[#09090B] focus:outline-none focus:border-[#09090B]"
                   />
                 </div>
                 <div>
-                  <label htmlFor="claim-user" className="block text-[#F6F2EA]/70 mb-1">
-                    Admin Email / Login ID *
+                  <label htmlFor="claim-user" className="block font-medium text-[#3F3F46] mb-1">
+                    Admin ID
                   </label>
                   <input
                     id="claim-user"
@@ -313,14 +292,14 @@ export function AdminAuthGate({ onBackToGuest }: AdminAuthGateProps) {
                     required
                     value={setupUser}
                     onChange={(e) => setSetupUser(e.target.value)}
-                    className="w-full px-3 py-2.5 bg-[#09090C] border border-white/15 text-[#F6F2EA] focus:outline-none focus:border-[#C8A24A]"
+                    className="w-full px-3 py-2 bg-white border border-[#D4D4D8] text-[#09090B] focus:outline-none focus:border-[#09090B]"
                   />
                 </div>
               </div>
 
               <div>
-                <label htmlFor="claim-password" className="block text-[#F6F2EA]/70 mb-1">
-                  Master Admin Password *
+                <label htmlFor="claim-password" className="block font-medium text-[#3F3F46] mb-1">
+                  Master Password
                 </label>
                 <div className="relative">
                   <input
@@ -331,28 +310,27 @@ export function AdminAuthGate({ onBackToGuest }: AdminAuthGateProps) {
                     value={setupPassword}
                     onChange={(e) => setSetupPassword(e.target.value)}
                     placeholder="Min 8 chars, upper, lower, digit & symbol"
-                    className="w-full pl-3 pr-10 py-2.5 bg-[#09090C] border border-[#C8A24A]/35 text-[#F6F2EA] focus:outline-none focus:border-[#E6CA7E]"
+                    className="w-full pl-3 pr-9 py-2 bg-white border border-[#D4D4D8] text-[#09090B] focus:outline-none focus:border-[#09090B]"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((s) => !s)}
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#F6F2EA]/55 hover:text-[#E6CA7E]"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#71717A] hover:text-[#09090B]"
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
 
-                {/* Password Strength Meter */}
                 {setupPassword.length > 0 && (
                   <div className="mt-2 space-y-1">
                     <div className="flex items-center justify-between text-[10px]">
-                      <span className="text-[#F6F2EA]/55">Vault Strength</span>
+                      <span className="text-[#71717A]">Strength</span>
                       <span
                         className={
                           pwStrength.valid
-                            ? 'text-emerald-300 font-semibold'
-                            : 'text-amber-300 font-semibold'
+                            ? 'text-emerald-700 font-semibold'
+                            : 'text-amber-800 font-semibold'
                         }
                       >
                         {pwStrength.label}
@@ -362,18 +340,18 @@ export function AdminAuthGate({ onBackToGuest }: AdminAuthGateProps) {
                       {[1, 2, 3, 4].map((bar) => (
                         <div
                           key={bar}
-                          className={
+                          className={`rounded-full ${
                             pwStrength.score >= bar
                               ? pwStrength.valid
-                                ? 'bg-emerald-400'
+                                ? 'bg-emerald-500'
                                 : 'bg-amber-400'
-                              : 'bg-white/10'
-                          }
+                              : 'bg-[#E4E4E7]'
+                          }`}
                         />
                       ))}
                     </div>
                     {pwStrength.issues.length > 0 && (
-                      <p className="text-[10px] text-amber-300/90">{pwStrength.issues[0]}</p>
+                      <p className="text-[10px] text-amber-800">{pwStrength.issues[0]}</p>
                     )}
                   </div>
                 )}
@@ -381,8 +359,8 @@ export function AdminAuthGate({ onBackToGuest }: AdminAuthGateProps) {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label htmlFor="claim-confirm" className="block text-[#F6F2EA]/70 mb-1">
-                    Confirm Password *
+                  <label htmlFor="claim-confirm" className="block font-medium text-[#3F3F46] mb-1">
+                    Confirm Password
                   </label>
                   <input
                     id="claim-confirm"
@@ -391,12 +369,12 @@ export function AdminAuthGate({ onBackToGuest }: AdminAuthGateProps) {
                     required
                     value={setupConfirm}
                     onChange={(e) => setSetupConfirm(e.target.value)}
-                    className="w-full px-3 py-2.5 bg-[#09090C] border border-white/15 text-[#F6F2EA] focus:outline-none focus:border-[#C8A24A]"
+                    className="w-full px-3 py-2 bg-white border border-[#D4D4D8] text-[#09090B] focus:outline-none focus:border-[#09090B]"
                   />
                 </div>
                 <div>
-                  <label htmlFor="claim-pin" className="block text-[#F6F2EA]/70 mb-1">
-                    6-Digit Quick-PIN (Optional)
+                  <label htmlFor="claim-pin" className="block font-medium text-[#3F3F46] mb-1">
+                    6-Digit PIN (Optional)
                   </label>
                   <input
                     id="claim-pin"
@@ -405,8 +383,8 @@ export function AdminAuthGate({ onBackToGuest }: AdminAuthGateProps) {
                     maxLength={6}
                     value={setupPin}
                     onChange={(e) => setSetupPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                    placeholder="6 digits (optional)"
-                    className="w-full px-3 py-2.5 bg-[#09090C] border border-white/15 text-[#F6F2EA] font-mono tracking-[0.2em] placeholder:tracking-normal placeholder:font-sans focus:outline-none focus:border-[#C8A24A]"
+                    placeholder="6 digits"
+                    className="w-full px-3 py-2 bg-white border border-[#D4D4D8] text-[#09090B] font-mono tracking-[0.2em] placeholder:tracking-normal placeholder:font-sans focus:outline-none focus:border-[#09090B]"
                   />
                 </div>
               </div>
@@ -415,55 +393,49 @@ export function AdminAuthGate({ onBackToGuest }: AdminAuthGateProps) {
                 type="submit"
                 data-testid="claim-admin-submit-btn"
                 disabled={busy || lockoutSeconds > 0}
-                className="btn-luxury-gold w-full py-3 text-[11px] font-semibold uppercase tracking-[0.18em] inline-flex items-center justify-center gap-2 disabled:opacity-45"
+                className="w-full py-2.5 rounded-md bg-[#09090B] text-white hover:bg-[#27272A] text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-45"
               >
                 <ShieldCheck className="w-4 h-4" />
                 {busy ? 'Encrypting Vault…' : 'Set Master Password & Open ERP'}
               </button>
             </form>
           ) : (
-            /* RETURNING OPERATOR SIGN-IN (PASSWORD OR QUICK-PIN) */
             <div className="space-y-4">
-              {/* Temporary Staging One-Click Login (auto-hidden once client credentials are set) */}
+              {/* Temporary Staging One-Click Access (auto-hidden once client credentials are set) */}
               {isUsingTemporaryDemoAdmin && (
                 <div
                   data-testid="staging-demo-login-box"
-                  className="p-4 bg-amber-950/25 border border-amber-500/40 space-y-3"
+                  className="p-3.5 rounded-md bg-amber-50 border border-amber-200 space-y-2.5"
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="space-y-0.5">
-                      <p className="text-[10px] uppercase tracking-[0.2em] text-amber-300 font-semibold">
-                        Temporary Staging Access · Pre-Handover
-                      </p>
-                      <p className="text-[11px] text-[#F6F2EA]/75 leading-relaxed">
-                        All security shields (PBKDF2-SHA-256, rate-limiting, audit chain) remain
-                        fully active. Replace this dummy ID &amp; password before client handover.
-                      </p>
-                    </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold text-amber-950 inline-flex items-center gap-1.5">
+                      <Lock className="w-3 h-3 text-amber-700" />
+                      Temporary Staging Login (Pre-Handover)
+                    </span>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-[1.35fr_1.25fr_0.7fr] gap-3 bg-[#09090C]/90 border border-white/10 px-3 py-2 text-[11px] font-mono">
+                  <div className="grid grid-cols-1 sm:grid-cols-[1.35fr_1.25fr_0.7fr] gap-2 bg-white border border-amber-200 rounded px-2.5 py-2 text-[11px] font-mono">
                     <div className="min-w-0">
-                      <span className="block text-[9px] uppercase tracking-wider text-[#F6F2EA]/45 font-sans">
-                        Dummy ID
+                      <span className="block text-[9px] uppercase text-[#71717A] font-sans">
+                        ID
                       </span>
-                      <span className="text-[#E6CA7E] truncate block">
+                      <span className="text-[#09090B] truncate block">
                         {TEMP_STAGING_ADMIN.username}
                       </span>
                     </div>
                     <div className="min-w-0">
-                      <span className="block text-[9px] uppercase tracking-wider text-[#F6F2EA]/45 font-sans">
-                        Dummy Password
+                      <span className="block text-[9px] uppercase text-[#71717A] font-sans">
+                        Password
                       </span>
-                      <span className="text-[#F6F2EA] truncate block">
+                      <span className="text-[#09090B] truncate block">
                         {TEMP_STAGING_ADMIN.password}
                       </span>
                     </div>
                     <div className="min-w-0">
-                      <span className="block text-[9px] uppercase tracking-wider text-[#F6F2EA]/45 font-sans">
-                        Quick-PIN
+                      <span className="block text-[9px] uppercase text-[#71717A] font-sans">
+                        PIN
                       </span>
-                      <span className="text-emerald-300 block">{TEMP_STAGING_ADMIN.pin}</span>
+                      <span className="text-emerald-800 block">{TEMP_STAGING_ADMIN.pin}</span>
                     </div>
                   </div>
 
@@ -472,25 +444,25 @@ export function AdminAuthGate({ onBackToGuest }: AdminAuthGateProps) {
                     data-testid="erp-one-click-demo-login-btn"
                     disabled={busy || lockoutSeconds > 0}
                     onClick={() => void handleOneClickDemoLogin()}
-                    className="btn-luxury-gold w-full py-2.5 text-[11px] font-semibold uppercase tracking-[0.18em] inline-flex items-center justify-center gap-2 disabled:opacity-45"
+                    className="w-full py-2 rounded-md bg-[#09090B] text-white hover:bg-[#27272A] text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-45"
                   >
                     <Zap className="w-3.5 h-3.5" />
-                    {busy ? 'Verifying PBKDF2 Vault…' : 'One-Click Login · Staging Admin'}
+                    {busy ? 'Authenticating…' : 'One-Click Staging Sign-In'}
                   </button>
                 </div>
               )}
 
-              <div className="grid grid-cols-2 gap-1 p-1 bg-[#09090C] border border-white/10 text-[11px]">
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-md bg-[#F4F4F5] border border-[#E4E4E7] text-xs">
                 <button
                   type="button"
                   onClick={() => {
                     setAuthTab('password');
                     setError(null);
                   }}
-                  className={`py-2 uppercase tracking-[0.14em] font-medium inline-flex items-center justify-center gap-1.5 transition-colors ${
+                  className={`py-1.5 rounded font-medium inline-flex items-center justify-center gap-1.5 transition-colors ${
                     authTab === 'password'
-                      ? 'bg-[#C8A24A] text-[#08080A] font-semibold'
-                      : 'text-[#F6F2EA]/65 hover:text-white'
+                      ? 'bg-white text-[#09090B] shadow-2xs'
+                      : 'text-[#52525B] hover:text-[#09090B]'
                   }`}
                 >
                   <KeyRound className="w-3.5 h-3.5" />
@@ -502,10 +474,10 @@ export function AdminAuthGate({ onBackToGuest }: AdminAuthGateProps) {
                     setAuthTab('pin');
                     setError(null);
                   }}
-                  className={`py-2 uppercase tracking-[0.14em] font-medium inline-flex items-center justify-center gap-1.5 transition-colors ${
+                  className={`py-1.5 rounded font-medium inline-flex items-center justify-center gap-1.5 transition-colors ${
                     authTab === 'pin'
-                      ? 'bg-[#C8A24A] text-[#08080A] font-semibold'
-                      : 'text-[#F6F2EA]/65 hover:text-white'
+                      ? 'bg-white text-[#09090B] shadow-2xs'
+                      : 'text-[#52525B] hover:text-[#09090B]'
                   }`}
                 >
                   <Smartphone className="w-3.5 h-3.5" />
@@ -513,8 +485,7 @@ export function AdminAuthGate({ onBackToGuest }: AdminAuthGateProps) {
                 </button>
               </div>
 
-              <form onSubmit={handleLoginSubmit} className="space-y-4 text-xs">
-                {/* Hidden bot honeypot */}
+              <form onSubmit={handleLoginSubmit} className="space-y-3.5 text-xs">
                 <div className="sr-only" aria-hidden="true">
                   <label htmlFor="hp-login-fax">Fax Number</label>
                   <input
@@ -529,8 +500,8 @@ export function AdminAuthGate({ onBackToGuest }: AdminAuthGateProps) {
                 </div>
 
                 <div>
-                  <label htmlFor="erp-login-user" className="block text-[#F6F2EA]/70 mb-1">
-                    Staff / Admin Login ID
+                  <label htmlFor="erp-login-user" className="block font-medium text-[#3F3F46] mb-1">
+                    Login ID
                   </label>
                   <input
                     id="erp-login-user"
@@ -539,15 +510,15 @@ export function AdminAuthGate({ onBackToGuest }: AdminAuthGateProps) {
                     required
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
-                    placeholder="gm@hotelauresta.com"
-                    className="w-full px-3 py-2.5 bg-[#09090C] border border-white/15 text-[#F6F2EA] focus:outline-none focus:border-[#C8A24A]"
+                    placeholder="admin@hotel.com"
+                    className="w-full px-3 py-2 bg-white border border-[#D4D4D8] text-[#09090B] focus:outline-none focus:border-[#09090B]"
                   />
                 </div>
 
                 {authTab === 'password' ? (
                   <div>
-                    <label htmlFor="erp-login-pw" className="block text-[#F6F2EA]/70 mb-1">
-                      Vault Password
+                    <label htmlFor="erp-login-pw" className="block font-medium text-[#3F3F46] mb-1">
+                      Password
                     </label>
                     <div className="relative">
                       <input
@@ -557,14 +528,14 @@ export function AdminAuthGate({ onBackToGuest }: AdminAuthGateProps) {
                         required
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
-                        placeholder="Enter encrypted vault password"
-                        className="w-full pl-3 pr-10 py-2.5 bg-[#09090C] border border-[#C8A24A]/35 text-[#F6F2EA] focus:outline-none focus:border-[#E6CA7E]"
+                        placeholder="Enter password"
+                        className="w-full pl-3 pr-9 py-2 bg-white border border-[#D4D4D8] text-[#09090B] focus:outline-none focus:border-[#09090B]"
                       />
                       <button
                         type="button"
                         onClick={() => setShowPassword((s) => !s)}
                         aria-label={showPassword ? 'Hide password' : 'Show password'}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-[#F6F2EA]/55 hover:text-[#E6CA7E]"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#71717A] hover:text-[#09090B]"
                       >
                         {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                       </button>
@@ -572,8 +543,8 @@ export function AdminAuthGate({ onBackToGuest }: AdminAuthGateProps) {
                   </div>
                 ) : (
                   <div>
-                    <label htmlFor="erp-login-pin" className="block text-[#F6F2EA]/70 mb-1">
-                      6-Digit Shift Quick-PIN
+                    <label htmlFor="erp-login-pin" className="block font-medium text-[#3F3F46] mb-1">
+                      6-Digit Shift PIN
                     </label>
                     <input
                       id="erp-login-pin"
@@ -585,7 +556,7 @@ export function AdminAuthGate({ onBackToGuest }: AdminAuthGateProps) {
                       value={pin}
                       onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
                       placeholder="••••••"
-                      className="w-full px-3 py-2.5 bg-[#09090C] border border-[#C8A24A]/35 text-[#F6F2EA] font-mono text-base tracking-[0.4em] text-center focus:outline-none focus:border-[#E6CA7E]"
+                      className="w-full px-3 py-2 bg-white border border-[#D4D4D8] text-[#09090B] font-mono text-base tracking-[0.4em] text-center focus:outline-none focus:border-[#09090B]"
                     />
                   </div>
                 )}
@@ -594,50 +565,45 @@ export function AdminAuthGate({ onBackToGuest }: AdminAuthGateProps) {
                   type="submit"
                   data-testid="erp-login-submit-btn"
                   disabled={busy || lockoutSeconds > 0}
-                  className="btn-luxury-gold w-full py-3 text-[11px] font-semibold uppercase tracking-[0.18em] inline-flex items-center justify-center gap-2 disabled:opacity-45"
+                  className="w-full py-2.5 rounded-md bg-[#09090B] text-white hover:bg-[#27272A] text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-45"
                 >
                   <UserCheck className="w-4 h-4" />
-                  {busy ? 'Verifying PBKDF2 Hash…' : 'Sign In to AurestaOS'}
+                  {busy ? 'Verifying…' : 'Sign In'}
                 </button>
               </form>
             </div>
           )}
 
-          {/* Divider + Firebase Google Cloud SSO */}
-          <div className="pt-3 border-t border-white/10 space-y-3">
+          <div className="pt-3 border-t border-[#E4E4E7] space-y-2.5">
             <button
               type="button"
               data-testid="erp-google-signin-btn"
               disabled={busy || !isOnline}
               onClick={() => void handleGoogleSignIn()}
-              className="glass-hover-btn w-full py-2.5 px-4 bg-[#0A0A0D] border border-white/15 text-[#F6F2EA] text-[11px] font-medium uppercase tracking-[0.14em] inline-flex items-center justify-center gap-2 disabled:opacity-40"
+              className="w-full py-2 px-3 rounded-md bg-[#FAFAFA] border border-[#E4E4E7] hover:border-[#09090B] text-[#09090B] text-xs font-medium inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-40"
             >
-              <CheckCircle2 className="w-3.5 h-3.5 text-[#E6CA7E]" />
-              Sign In with Google (Firebase Cloud Sync)
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#09090B]" />
+              Sign In with Google (Firebase Cloud)
             </button>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-[#F6F2EA]/45">
-              <span>
-                Rate-limited ({vault.policy.maxAttemptsPerWindow} tries / {vault.policy.windowMinutes}m)
-                · Auto-lock {vault.policy.idleLockMinutes}m
-              </span>
-              <span>In-Memory Session Isolation</span>
-            </div>
+            <p className="text-[10px] text-[#71717A] text-center">
+              Auto-lock {vault.policy.idleLockMinutes}m · Rate-limited ({vault.policy.maxAttemptsPerWindow} tries / {vault.policy.windowMinutes}m)
+            </p>
           </div>
         </div>
       </motion.div>
 
-      {/* Bottom Quiet Footer with Hidden Triple-Click Author Trigger */}
-      <div className="relative z-10 max-w-5xl w-full mx-auto flex items-center justify-between text-[11px] text-[#F6F2EA]/40">
-        <span>Offline-First Hotel ERP · PC &amp; Mobile PWA</span>
+      {/* Minimal Software Footer */}
+      <div className="max-w-5xl w-full mx-auto flex items-center justify-between text-[11px] text-[#71717A]">
+        <span>Hotel Management System</span>
         <button
           type="button"
           data-testid="hidden-author-gate-trigger"
           onClick={handleAuthorSecretTap}
-          className="text-[#F6F2EA]/35 hover:text-[#F6F2EA]/55 transition-colors select-none cursor-default"
+          className="text-[#71717A] hover:text-[#52525B] transition-colors select-none cursor-default"
           title="Software Build Metadata"
         >
-          AurestaOS v4.2 · Author
+          v4.2 · Author
         </button>
       </div>
     </div>

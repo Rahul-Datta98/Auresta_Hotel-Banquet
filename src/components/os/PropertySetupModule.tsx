@@ -1,5 +1,6 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Activity,
   AlertCircle,
   BedDouble,
   Building2,
@@ -28,7 +29,7 @@ import {
   Users,
   UtensilsCrossed,
 } from 'lucide-react';
-import { FIREBASE_SERVER_INFO } from '../../lib/firebase';
+import { FIREBASE_SERVER_INFO, FirebaseConnectionReport } from '../../lib/firebase';
 import { buildWindowsDesktopLauncherBat, formatBytesCompact } from '../../lib/localDb';
 import { usePWAInstall } from '../../hooks/usePWAInstall';
 import { useAurestaStore } from '../../store/useAurestaStore';
@@ -83,6 +84,7 @@ export function PropertySetupModule() {
     signOutCloud,
     syncNowToCloud,
     pullFromCloud,
+    verifyFirebaseCloud,
     updatePropertyConfig,
     addRoomToInventory,
     removeRoomFromInventory,
@@ -133,6 +135,34 @@ export function PropertySetupModule() {
   const [bankIfsc, setBankIfsc] = useState(state.propertyConfig.bankIfsc);
   const [upiId, setUpiId] = useState(state.propertyConfig.upiId);
 
+  // Sync form inputs whenever propertyConfig updates externally (onboarding, backup import, checkpoint restore, cloud pull)
+  useEffect(() => {
+    const cfg = state.propertyConfig;
+    setHotelName(cfg.hotelName);
+    setBrandSubtitle(cfg.brandSubtitle);
+    setLegalName(cfg.legalName);
+    setAddress(cfg.address);
+    setCity(cfg.city);
+    setStateCode(cfg.stateCode);
+    setPinCode(cfg.pinCode);
+    setPhone(cfg.phone);
+    setEmail(cfg.email);
+    setGstin(cfg.gstin);
+    setFssaiNo(cfg.fssaiNo);
+    setInvoicePrefix(cfg.invoicePrefix);
+    setSacRoom(cfg.sacRoom);
+    setSacRestaurant(cfg.sacRestaurant);
+    setSacBanquet(cfg.sacBanquet);
+    setRoomGstThreshold(String(cfg.roomGstThreshold));
+    setFnbGstRate(String(cfg.fnbGstRate));
+    setCheckInTime(cfg.checkInTime);
+    setCheckOutTime(cfg.checkOutTime);
+    setBankName(cfg.bankName);
+    setBankAccountNo(cfg.bankAccountNo);
+    setBankIfsc(cfg.bankIfsc);
+    setUpiId(cfg.upiId);
+  }, [state.propertyConfig]);
+
   // Room Master Add Form
   const [newRoomNumber, setNewRoomNumber] = useState('');
   const [newRoomFloor, setNewRoomFloor] = useState('1');
@@ -156,6 +186,10 @@ export function PropertySetupModule() {
   const [newTableZone, setNewTableZone] = useState('Main Dining');
   const [tableError, setTableError] = useState<string | null>(null);
   const [pullingCloud, setPullingCloud] = useState(false);
+  const [verifyingCloud, setVerifyingCloud] = useState(false);
+  const [firebaseDiagnostic, setFirebaseDiagnostic] = useState<FirebaseConnectionReport | null>(
+    null
+  );
 
   // Staff Add Form
   const [staffName, setStaffName] = useState('');
@@ -358,6 +392,16 @@ export function PropertySetupModule() {
     }
   };
 
+  const handleVerifyFirebaseCloud = async () => {
+    setVerifyingCloud(true);
+    try {
+      const report = await verifyFirebaseCloud();
+      setFirebaseDiagnostic(report);
+    } finally {
+      setVerifyingCloud(false);
+    }
+  };
+
   const handleAddStaff = (e: React.FormEvent) => {
     e.preventDefault();
     setStaffError(null);
@@ -386,7 +430,7 @@ export function PropertySetupModule() {
     const slug = state.propertyConfig.hotelName.toLowerCase().replace(/[^a-z0-9]+/g, '-');
     a.download = `${slug}-erp-backup-${state.businessDate}.json`;
     a.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     notify('Full property JSON backup downloaded.');
   };
 
@@ -461,25 +505,23 @@ export function PropertySetupModule() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/10 pb-5">
-        <div>
-          <p className="text-[11px] uppercase tracking-[0.26em] text-[#E6CA7E]">
-            Commercial White-Label Setup · Tax Engine &amp; RBAC
-          </p>
-          <h2 className="font-serif text-3xl text-[#F8F5F0] mt-1">
-            Property Setup, Cloud Sync &amp; Client Onboarding
-          </h2>
+      {/* Software Settings Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E4E4E7] pb-3.5">
+        <div className="flex items-baseline gap-2.5">
+          <h1 className="text-xl font-semibold text-[#09090B] tracking-tight">Settings</h1>
+          <span className="text-xs text-[#71717A]">
+            {state.propertyConfig.hotelName} · {state.propertyConfig.gstin}
+          </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1 bg-[#141416] border border-white/10 p-1">
+        <div className="flex flex-wrap items-center gap-1 rounded-md bg-white border border-[#E4E4E7] p-1">
           {(
             [
               ['property', 'Property & GST', Building2],
               ['inventory', `Rooms & Rates (${state.rooms.length})`, BedDouble],
               ['menu', `Menu & Tables (${state.menuItems.length})`, UtensilsCrossed],
-              ['staff', `Staff & Live Cloud (${state.staffMembers.length})`, Users],
-              ['deploy', 'Hostinger & Backup', Rocket],
+              ['staff', `Staff & Cloud (${state.staffMembers.length})`, Users],
+              ['deploy', 'Backup & System', Rocket],
             ] as const
           ).map(([id, label, Icon]) => (
             <button
@@ -487,10 +529,10 @@ export function PropertySetupModule() {
               type="button"
               data-testid={`setup-tab-${id}`}
               onClick={() => setTab(id)}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium whitespace-nowrap transition-colors ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium whitespace-nowrap transition-colors ${
                 tab === id
-                  ? 'bg-[#C8A24A] text-[#0A0A0B] font-semibold'
-                  : 'text-[#F8F5F0]/75 hover:text-white'
+                  ? 'bg-[#09090B] text-white'
+                  : 'text-[#52525B] hover:text-[#09090B] hover:bg-[#F4F4F5]'
               }`}
             >
               <Icon className="w-3.5 h-3.5" />
@@ -503,7 +545,7 @@ export function PropertySetupModule() {
       {toast && (
         <div
           role="status"
-          className="p-3.5 bg-emerald-950/50 border border-emerald-500/40 text-xs text-emerald-300 flex items-center gap-2"
+          className="p-3.5 bg-emerald-50 border border-emerald-300 text-xs text-emerald-800 flex items-center gap-2"
         >
           <CheckCircle2 className="w-4 h-4 shrink-0" />
           <span>{toast}</span>
@@ -516,28 +558,28 @@ export function PropertySetupModule() {
           {formError && (
             <div
               role="alert"
-              className="p-3.5 bg-rose-950/50 border border-rose-500/50 text-xs text-rose-200 flex items-center gap-2"
+              className="p-3.5 bg-rose-50 border border-rose-300 text-xs text-rose-800 flex items-center gap-2"
             >
-              <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
+              <AlertCircle className="w-4 h-4 shrink-0 text-rose-700" />
               <span>{formError}</span>
             </div>
           )}
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             {/* Brand & Location */}
-            <div className="lg:col-span-6 bg-[#141416] border border-white/10 p-6 space-y-4">
-              <div className="border-b border-white/10 pb-3">
-                <p className="text-[10px] uppercase tracking-[0.22em] text-[#E6CA7E]">
+            <div className="lg:col-span-6 bg-white border border-[#E4E4E7] p-6 space-y-4">
+              <div className="border-b border-[#E4E4E7] pb-3">
+                <p className="text-[10px] uppercase tracking-[0.22em] text-[#09090B]">
                   1. White-Label Property Identity
                 </p>
-                <p className="text-xs text-[#F8F5F0]/55 mt-1">
+                <p className="text-xs text-[#52525B] mt-1">
                   Updates headers, GST Tax Invoices, Banquet BEOs, and WhatsApp vouchers live.
                 </p>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                 <div>
-                  <label htmlFor="prop-hotel-name" className="block text-[#F8F5F0]/65 mb-1">
+                  <label htmlFor="prop-hotel-name" className="block text-[#52525B] mb-1">
                     Hotel Display Name *
                   </label>
                   <input
@@ -546,11 +588,11 @@ export function PropertySetupModule() {
                     required
                     value={hotelName}
                     onChange={(e) => setHotelName(e.target.value)}
-                    className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/30 text-[#F8F5F0]"
+                    className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
                   />
                 </div>
                 <div>
-                  <label htmlFor="prop-subtitle" className="block text-[#F8F5F0]/65 mb-1">
+                  <label htmlFor="prop-subtitle" className="block text-[#52525B] mb-1">
                     Brand Subtitle
                   </label>
                   <input
@@ -558,11 +600,11 @@ export function PropertySetupModule() {
                     type="text"
                     value={brandSubtitle}
                     onChange={(e) => setBrandSubtitle(e.target.value)}
-                    className="w-full px-3 py-2 bg-[#0A0A0B] border border-white/15 text-[#F8F5F0]"
+                    className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#E4E4E7] text-[#09090B]"
                   />
                 </div>
                 <div className="sm:col-span-2">
-                  <label htmlFor="prop-legal-name" className="block text-[#F8F5F0]/65 mb-1">
+                  <label htmlFor="prop-legal-name" className="block text-[#52525B] mb-1">
                     Registered Legal Entity Name (For GST Tax Invoices) *
                   </label>
                   <input
@@ -571,11 +613,11 @@ export function PropertySetupModule() {
                     required
                     value={legalName}
                     onChange={(e) => setLegalName(e.target.value)}
-                    className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/30 text-[#F8F5F0]"
+                    className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
                   />
                 </div>
                 <div className="sm:col-span-2">
-                  <label htmlFor="prop-address" className="block text-[#F8F5F0]/65 mb-1">
+                  <label htmlFor="prop-address" className="block text-[#52525B] mb-1">
                     Street Address *
                   </label>
                   <input
@@ -584,11 +626,11 @@ export function PropertySetupModule() {
                     required
                     value={address}
                     onChange={(e) => setAddress(e.target.value)}
-                    className="w-full px-3 py-2 bg-[#0A0A0B] border border-white/15 text-[#F8F5F0]"
+                    className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#E4E4E7] text-[#09090B]"
                   />
                 </div>
                 <div>
-                  <label htmlFor="prop-city" className="block text-[#F8F5F0]/65 mb-1">
+                  <label htmlFor="prop-city" className="block text-[#52525B] mb-1">
                     City *
                   </label>
                   <input
@@ -597,18 +639,18 @@ export function PropertySetupModule() {
                     required
                     value={city}
                     onChange={(e) => setCity(e.target.value)}
-                    className="w-full px-3 py-2 bg-[#0A0A0B] border border-white/15 text-[#F8F5F0]"
+                    className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#E4E4E7] text-[#09090B]"
                   />
                 </div>
                 <div>
-                  <label htmlFor="prop-state" className="block text-[#F8F5F0]/65 mb-1">
+                  <label htmlFor="prop-state" className="block text-[#52525B] mb-1">
                     Indian GST State &amp; Code *
                   </label>
                   <select
                     id="prop-state"
                     value={stateCode}
                     onChange={(e) => setStateCode(e.target.value)}
-                    className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/30 text-[#F8F5F0]"
+                    className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
                   >
                     {stateOptions.map(([code, name]) => (
                       <option key={code} value={code}>
@@ -618,7 +660,7 @@ export function PropertySetupModule() {
                   </select>
                 </div>
                 <div>
-                  <label htmlFor="prop-pin" className="block text-[#F8F5F0]/65 mb-1">
+                  <label htmlFor="prop-pin" className="block text-[#52525B] mb-1">
                     PIN Code (6 Digits) *
                   </label>
                   <input
@@ -627,11 +669,11 @@ export function PropertySetupModule() {
                     maxLength={6}
                     value={pinCode}
                     onChange={(e) => setPinCode(e.target.value.replace(/\D/g, ''))}
-                    className="w-full px-3 py-2 bg-[#0A0A0B] border border-white/15 text-[#F8F5F0] font-mono"
+                    className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#E4E4E7] text-[#09090B] font-mono"
                   />
                 </div>
                 <div>
-                  <label htmlFor="prop-phone" className="block text-[#F8F5F0]/65 mb-1">
+                  <label htmlFor="prop-phone" className="block text-[#52525B] mb-1">
                     Front Desk / Concierge Phone *
                   </label>
                   <input
@@ -639,11 +681,11 @@ export function PropertySetupModule() {
                     type="text"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
-                    className="w-full px-3 py-2 bg-[#0A0A0B] border border-white/15 text-[#F8F5F0] font-mono"
+                    className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#E4E4E7] text-[#09090B] font-mono"
                   />
                 </div>
                 <div className="sm:col-span-2">
-                  <label htmlFor="prop-email" className="block text-[#F8F5F0]/65 mb-1">
+                  <label htmlFor="prop-email" className="block text-[#52525B] mb-1">
                     Official Reservation Email
                   </label>
                   <input
@@ -651,11 +693,11 @@ export function PropertySetupModule() {
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="w-full px-3 py-2 bg-[#0A0A0B] border border-white/15 text-[#F8F5F0]"
+                    className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#E4E4E7] text-[#09090B]"
                   />
                 </div>
                 <div>
-                  <label htmlFor="prop-checkin" className="block text-[#F8F5F0]/65 mb-1">
+                  <label htmlFor="prop-checkin" className="block text-[#52525B] mb-1">
                     Standard Check-In Time
                   </label>
                   <input
@@ -663,11 +705,11 @@ export function PropertySetupModule() {
                     type="text"
                     value={checkInTime}
                     onChange={(e) => setCheckInTime(e.target.value)}
-                    className="w-full px-3 py-2 bg-[#0A0A0B] border border-white/15 text-[#F8F5F0]"
+                    className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#E4E4E7] text-[#09090B]"
                   />
                 </div>
                 <div>
-                  <label htmlFor="prop-checkout" className="block text-[#F8F5F0]/65 mb-1">
+                  <label htmlFor="prop-checkout" className="block text-[#52525B] mb-1">
                     Standard Check-Out Time
                   </label>
                   <input
@@ -675,26 +717,26 @@ export function PropertySetupModule() {
                     type="text"
                     value={checkOutTime}
                     onChange={(e) => setCheckOutTime(e.target.value)}
-                    className="w-full px-3 py-2 bg-[#0A0A0B] border border-white/15 text-[#F8F5F0]"
+                    className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#E4E4E7] text-[#09090B]"
                   />
                 </div>
               </div>
             </div>
 
             {/* Statutory Indian GST & Bank Remittance */}
-            <div className="lg:col-span-6 bg-[#141416] border border-white/10 p-6 space-y-4">
-              <div className="border-b border-white/10 pb-3">
-                <p className="text-[10px] uppercase tracking-[0.22em] text-[#E6CA7E]">
+            <div className="lg:col-span-6 bg-white border border-[#E4E4E7] p-6 space-y-4">
+              <div className="border-b border-[#E4E4E7] pb-3">
+                <p className="text-[10px] uppercase tracking-[0.22em] text-[#09090B]">
                   2. Indian Statutory Tax Engine &amp; Bank Remittance
                 </p>
-                <p className="text-xs text-[#F8F5F0]/55 mt-1">
+                <p className="text-xs text-[#52525B] mt-1">
                   Enforces CGST+SGST vs IGST Place-of-Supply rules and sequential FY invoicing.
                 </p>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                 <div>
-                  <label htmlFor="prop-gstin" className="block text-[#F8F5F0]/65 mb-1">
+                  <label htmlFor="prop-gstin" className="block text-[#52525B] mb-1">
                     Hotel GSTIN (15-Char Indian Format) *
                   </label>
                   <input
@@ -703,11 +745,11 @@ export function PropertySetupModule() {
                     maxLength={15}
                     value={gstin}
                     onChange={(e) => setGstin(e.target.value.toUpperCase())}
-                    className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/40 text-[#E6CA7E] font-mono uppercase"
+                    className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#09090B]/45 text-[#09090B] font-mono uppercase"
                   />
                 </div>
                 <div>
-                  <label htmlFor="prop-fssai" className="block text-[#F8F5F0]/65 mb-1">
+                  <label htmlFor="prop-fssai" className="block text-[#52525B] mb-1">
                     FSSAI License Number (Restaurant / Banquet)
                   </label>
                   <input
@@ -715,11 +757,11 @@ export function PropertySetupModule() {
                     type="text"
                     value={fssaiNo}
                     onChange={(e) => setFssaiNo(e.target.value)}
-                    className="w-full px-3 py-2 bg-[#0A0A0B] border border-white/15 text-[#F8F5F0] font-mono"
+                    className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#E4E4E7] text-[#09090B] font-mono"
                   />
                 </div>
                 <div>
-                  <label htmlFor="prop-inv-prefix" className="block text-[#F8F5F0]/65 mb-1">
+                  <label htmlFor="prop-inv-prefix" className="block text-[#52525B] mb-1">
                     Tax Invoice Prefix *
                   </label>
                   <input
@@ -728,11 +770,11 @@ export function PropertySetupModule() {
                     maxLength={14}
                     value={invoicePrefix}
                     onChange={(e) => setInvoicePrefix(e.target.value.toUpperCase())}
-                    className="w-full px-3 py-2 bg-[#0A0A0B] border border-white/15 text-[#F8F5F0] font-mono uppercase"
+                    className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#E4E4E7] text-[#09090B] font-mono uppercase"
                   />
                 </div>
                 <div>
-                  <label htmlFor="prop-threshold" className="block text-[#F8F5F0]/65 mb-1">
+                  <label htmlFor="prop-threshold" className="block text-[#52525B] mb-1">
                     18% Room GST Threshold (INR)
                   </label>
                   <input
@@ -741,12 +783,12 @@ export function PropertySetupModule() {
                     min={0}
                     value={roomGstThreshold}
                     onChange={(e) => setRoomGstThreshold(e.target.value)}
-                    className="w-full px-3 py-2 bg-[#0A0A0B] border border-white/15 text-[#F8F5F0] font-mono"
+                    className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#E4E4E7] text-[#09090B] font-mono"
                   />
                 </div>
                 <div className="grid grid-cols-3 gap-2 sm:col-span-2">
                   <div>
-                    <label htmlFor="prop-sac-room" className="block text-[#F8F5F0]/65 mb-1">
+                    <label htmlFor="prop-sac-room" className="block text-[#52525B] mb-1">
                       SAC Rooms
                     </label>
                     <input
@@ -754,11 +796,11 @@ export function PropertySetupModule() {
                       type="text"
                       value={sacRoom}
                       onChange={(e) => setSacRoom(e.target.value)}
-                      className="w-full px-2.5 py-2 bg-[#0A0A0B] border border-white/15 text-[#F8F5F0] font-mono"
+                      className="w-full px-2.5 py-2 bg-[#FAFAFA] border border-[#E4E4E7] text-[#09090B] font-mono"
                     />
                   </div>
                   <div>
-                    <label htmlFor="prop-sac-fnb" className="block text-[#F8F5F0]/65 mb-1">
+                    <label htmlFor="prop-sac-fnb" className="block text-[#52525B] mb-1">
                       SAC F&amp;B
                     </label>
                     <input
@@ -766,11 +808,11 @@ export function PropertySetupModule() {
                       type="text"
                       value={sacRestaurant}
                       onChange={(e) => setSacRestaurant(e.target.value)}
-                      className="w-full px-2.5 py-2 bg-[#0A0A0B] border border-white/15 text-[#F8F5F0] font-mono"
+                      className="w-full px-2.5 py-2 bg-[#FAFAFA] border border-[#E4E4E7] text-[#09090B] font-mono"
                     />
                   </div>
                   <div>
-                    <label htmlFor="prop-fnb-gst" className="block text-[#F8F5F0]/65 mb-1">
+                    <label htmlFor="prop-fnb-gst" className="block text-[#52525B] mb-1">
                       F&amp;B GST %
                     </label>
                     <input
@@ -780,18 +822,18 @@ export function PropertySetupModule() {
                       max={28}
                       value={fnbGstRate}
                       onChange={(e) => setFnbGstRate(e.target.value)}
-                      className="w-full px-2.5 py-2 bg-[#0A0A0B] border border-white/15 text-[#F8F5F0] font-mono"
+                      className="w-full px-2.5 py-2 bg-[#FAFAFA] border border-[#E4E4E7] text-[#09090B] font-mono"
                     />
                   </div>
                 </div>
 
-                <div className="sm:col-span-2 pt-2 border-t border-white/10">
-                  <p className="text-[10px] uppercase tracking-[0.2em] text-[#E6CA7E] mb-3">
+                <div className="sm:col-span-2 pt-2 border-t border-[#E4E4E7]">
+                  <p className="text-[10px] uppercase tracking-[0.2em] text-[#09090B] mb-3">
                     Remittance Details (Printed on Tax Invoices &amp; Banquet BEOs)
                   </p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label htmlFor="prop-bank" className="block text-[#F8F5F0]/65 mb-1">
+                      <label htmlFor="prop-bank" className="block text-[#52525B] mb-1">
                         Bank &amp; Branch
                       </label>
                       <input
@@ -799,11 +841,11 @@ export function PropertySetupModule() {
                         type="text"
                         value={bankName}
                         onChange={(e) => setBankName(e.target.value)}
-                        className="w-full px-3 py-2 bg-[#0A0A0B] border border-white/15 text-[#F8F5F0]"
+                        className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#E4E4E7] text-[#09090B]"
                       />
                     </div>
                     <div>
-                      <label htmlFor="prop-acc" className="block text-[#F8F5F0]/65 mb-1">
+                      <label htmlFor="prop-acc" className="block text-[#52525B] mb-1">
                         Account Number
                       </label>
                       <input
@@ -811,11 +853,11 @@ export function PropertySetupModule() {
                         type="text"
                         value={bankAccountNo}
                         onChange={(e) => setBankAccountNo(e.target.value)}
-                        className="w-full px-3 py-2 bg-[#0A0A0B] border border-white/15 text-[#F8F5F0] font-mono"
+                        className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#E4E4E7] text-[#09090B] font-mono"
                       />
                     </div>
                     <div>
-                      <label htmlFor="prop-ifsc" className="block text-[#F8F5F0]/65 mb-1">
+                      <label htmlFor="prop-ifsc" className="block text-[#52525B] mb-1">
                         IFSC Code
                       </label>
                       <input
@@ -823,11 +865,11 @@ export function PropertySetupModule() {
                         type="text"
                         value={bankIfsc}
                         onChange={(e) => setBankIfsc(e.target.value.toUpperCase())}
-                        className="w-full px-3 py-2 bg-[#0A0A0B] border border-white/15 text-[#F8F5F0] font-mono uppercase"
+                        className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#E4E4E7] text-[#09090B] font-mono uppercase"
                       />
                     </div>
                     <div>
-                      <label htmlFor="prop-upi" className="block text-[#F8F5F0]/65 mb-1">
+                      <label htmlFor="prop-upi" className="block text-[#52525B] mb-1">
                         Merchant UPI ID
                       </label>
                       <input
@@ -835,7 +877,7 @@ export function PropertySetupModule() {
                         type="text"
                         value={upiId}
                         onChange={(e) => setUpiId(e.target.value)}
-                        className="w-full px-3 py-2 bg-[#0A0A0B] border border-white/15 text-[#F8F5F0] font-mono"
+                        className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#E4E4E7] text-[#09090B] font-mono"
                       />
                     </div>
                   </div>
@@ -848,7 +890,7 @@ export function PropertySetupModule() {
             <button
               type="submit"
               data-testid="save-property-config-btn"
-              className="px-7 py-3 bg-[#C8A24A] text-[#0A0A0B] text-xs font-semibold uppercase tracking-[0.18em] hover:bg-[#E6CA7E] transition-colors"
+              className="px-7 py-3 bg-[#09090B] text-white text-xs font-semibold uppercase tracking-[0.18em] hover:bg-[#09090B] transition-colors"
             >
               Save White-Label Property &amp; Tax Settings
             </button>
@@ -861,12 +903,12 @@ export function PropertySetupModule() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <div className="lg:col-span-8 space-y-6">
             {/* Category Rack Rate Master */}
-            <div className="bg-[#141416] border border-white/10 p-6 space-y-4">
-              <div className="border-b border-white/10 pb-3">
-                <p className="text-[10px] uppercase tracking-[0.22em] text-[#E6CA7E]">
+            <div className="bg-white border border-[#E4E4E7] p-6 space-y-4">
+              <div className="border-b border-[#E4E4E7] pb-3">
+                <p className="text-[10px] uppercase tracking-[0.22em] text-[#09090B]">
                   Category Rack Rate Master
                 </p>
-                <p className="text-xs text-[#F8F5F0]/55 mt-1">
+                <p className="text-xs text-[#52525B] mt-1">
                   Updates base nightly tariffs across Guest Portal, PMS Walk-Ins, and Channel Manager.
                 </p>
               </div>
@@ -874,11 +916,11 @@ export function PropertySetupModule() {
                 {state.roomCategories.map((cat) => (
                   <div
                     key={cat.id}
-                    className="p-4 bg-[#0A0A0B] border border-white/10 flex items-center justify-between gap-3"
+                    className="p-4 bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between gap-3"
                   >
                     <div>
-                      <p className="text-sm font-medium text-[#F8F5F0]">{cat.name}</p>
-                      <p className="text-[11px] text-[#F8F5F0]/50 mt-0.5">
+                      <p className="text-sm font-medium text-[#09090B]">{cat.name}</p>
+                      <p className="text-[11px] text-[#71717A] mt-0.5">
                         {state.rooms.filter((r) => r.categoryId === cat.id).length} rooms · SAC{' '}
                         {state.propertyConfig.sacRoom}
                       </p>
@@ -899,7 +941,7 @@ export function PropertySetupModule() {
                             updateRoomCategoryTariff(cat.id, val);
                           }
                         }}
-                        className="w-full px-2.5 py-1.5 bg-[#141416] border border-[#C8A24A]/35 text-right font-mono text-xs text-[#E6CA7E]"
+                        className="w-full px-2.5 py-1.5 bg-white border border-[#D4D4D8] text-right font-mono text-xs text-[#09090B]"
                       />
                     </div>
                   </div>
@@ -908,9 +950,9 @@ export function PropertySetupModule() {
             </div>
 
             {/* Physical Room Master Table */}
-            <div className="bg-[#141416] border border-white/10 overflow-x-auto">
+            <div className="bg-white border border-[#E4E4E7] overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="bg-[#0A0A0B] border-b border-white/10 text-[10px] uppercase tracking-[0.18em] text-[#F8F5F0]/55">
+                <thead className="bg-[#FAFAFA] border-b border-[#E4E4E7] text-[10px] uppercase tracking-[0.18em] text-[#52525B]">
                   <tr>
                     <th className="px-4 py-3">Room No.</th>
                     <th className="px-4 py-3">Floor</th>
@@ -919,18 +961,18 @@ export function PropertySetupModule() {
                     <th className="px-4 py-3 text-right">Action</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-white/10">
+                <tbody className="divide-y divide-[#E4E4E7]">
                   {state.rooms.map((room) => {
                     const cat = state.roomCategories.find((c) => c.id === room.categoryId);
                     const locked = room.status === 'occupied' || room.status === 'reserved';
                     return (
-                      <tr key={room.number} className="hover:bg-white/[0.02]">
-                        <td className="px-4 py-3 font-mono font-semibold text-[#E6CA7E]">
+                      <tr key={room.number} className="hover:bg-[#F4F4F5]">
+                        <td className="px-4 py-3 font-mono font-semibold text-[#09090B]">
                           Room {room.number}
                         </td>
-                        <td className="px-4 py-3 font-mono text-[#F8F5F0]/75">Floor {room.floor}</td>
-                        <td className="px-4 py-3 text-[#F8F5F0]">{cat?.name ?? room.categoryId}</td>
-                        <td className="px-4 py-3 uppercase text-[10px] tracking-wider text-[#F8F5F0]/70">
+                        <td className="px-4 py-3 font-mono text-[#27272A]">Floor {room.floor}</td>
+                        <td className="px-4 py-3 text-[#09090B]">{cat?.name ?? room.categoryId}</td>
+                        <td className="px-4 py-3 uppercase text-[10px] tracking-wider text-[#52525B]">
                           {room.status.replace('_', ' ')}
                         </td>
                         <td className="px-4 py-3 text-right">
@@ -939,7 +981,7 @@ export function PropertySetupModule() {
                             disabled={locked}
                             onClick={() => handleRemoveRoom(room.number)}
                             aria-label={`Remove Room ${room.number}`}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 border border-rose-500/35 text-rose-300 text-[10px] uppercase tracking-wider disabled:opacity-35 disabled:cursor-not-allowed hover:bg-rose-950/50"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 border border-rose-300 text-rose-800 text-[10px] uppercase tracking-wider disabled:opacity-35 disabled:cursor-not-allowed hover:bg-rose-50"
                           >
                             <Trash2 className="w-3 h-3" />
                             Retire
@@ -956,19 +998,19 @@ export function PropertySetupModule() {
           {/* Add New Room Form */}
           <form
             onSubmit={handleAddRoom}
-            className="lg:col-span-4 bg-[#141416] border border-[#C8A24A]/30 p-6 space-y-4 text-xs"
+            className="lg:col-span-4 bg-white border border-[#D4D4D8] p-6 space-y-4 text-xs"
           >
-            <h3 className="text-[11px] uppercase tracking-[0.22em] text-[#E6CA7E] flex items-center gap-2">
+            <h3 className="text-[11px] uppercase tracking-[0.22em] text-[#09090B] flex items-center gap-2">
               <Plus className="w-3.5 h-3.5" />
               Add Physical Room to Hotel
             </h3>
             {roomError && (
-              <div className="p-2.5 bg-rose-950/50 border border-rose-500/50 text-rose-200 text-[11px]">
+              <div className="p-2.5 bg-rose-50 border border-rose-300 text-rose-800 text-[11px]">
                 {roomError}
               </div>
             )}
             <div>
-              <label htmlFor="new-room-num" className="block text-[#F8F5F0]/65 mb-1">
+              <label htmlFor="new-room-num" className="block text-[#52525B] mb-1">
                 Room Number *
               </label>
               <input
@@ -978,11 +1020,11 @@ export function PropertySetupModule() {
                 placeholder="e.g. 105 or 405"
                 value={newRoomNumber}
                 onChange={(e) => setNewRoomNumber(e.target.value)}
-                className="w-full px-3 py-2 bg-[#0A0A0B] border border-white/15 text-[#F8F5F0] font-mono uppercase"
+                className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#E4E4E7] text-[#09090B] font-mono uppercase"
               />
             </div>
             <div>
-              <label htmlFor="new-room-floor" className="block text-[#F8F5F0]/65 mb-1">
+              <label htmlFor="new-room-floor" className="block text-[#52525B] mb-1">
                 Floor Number
               </label>
               <input
@@ -992,18 +1034,18 @@ export function PropertySetupModule() {
                 max={50}
                 value={newRoomFloor}
                 onChange={(e) => setNewRoomFloor(e.target.value)}
-                className="w-full px-3 py-2 bg-[#0A0A0B] border border-white/15 text-[#F8F5F0] font-mono"
+                className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#E4E4E7] text-[#09090B] font-mono"
               />
             </div>
             <div>
-              <label htmlFor="new-room-cat" className="block text-[#F8F5F0]/65 mb-1">
+              <label htmlFor="new-room-cat" className="block text-[#52525B] mb-1">
                 Suite Category
               </label>
               <select
                 id="new-room-cat"
                 value={newRoomCat}
                 onChange={(e) => setNewRoomCat(e.target.value as RoomCategoryId)}
-                className="w-full px-3 py-2 bg-[#0A0A0B] border border-white/15 text-[#F8F5F0]"
+                className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#E4E4E7] text-[#09090B]"
               >
                 {state.roomCategories.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -1015,7 +1057,7 @@ export function PropertySetupModule() {
             <button
               type="submit"
               data-testid="add-room-btn"
-              className="w-full py-2.5 bg-[#C8A24A] text-[#0A0A0B] text-xs font-semibold uppercase tracking-[0.16em]"
+              className="w-full py-2.5 bg-[#09090B] text-white text-xs font-semibold uppercase tracking-[0.16em]"
             >
               Add Room to Live PMS
             </button>
@@ -1027,13 +1069,13 @@ export function PropertySetupModule() {
       {tab === 'menu' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Left 7 cols: Live Menu Catalog Master */}
-          <div className="lg:col-span-7 bg-[#141416] border border-white/10">
-            <div className="p-5 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
+          <div className="lg:col-span-7 bg-white border border-[#E4E4E7]">
+            <div className="p-5 border-b border-[#E4E4E7] flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p className="text-[10px] uppercase tracking-[0.22em] text-[#E6CA7E]">
+                <p className="text-[10px] uppercase tracking-[0.22em] text-[#09090B]">
                   Live Restaurant &amp; In-Room Dining Menu Master
                 </p>
-                <p className="text-xs text-[#F8F5F0]/55 mt-0.5">
+                <p className="text-xs text-[#52525B] mt-0.5">
                   Every dish added or repriced syncs instantly to POS Terminal, KDS, and Guest Website.
                 </p>
               </div>
@@ -1043,13 +1085,13 @@ export function PropertySetupModule() {
                 aria-label="Filter menu items"
                 value={menuFilter}
                 onChange={(e) => setMenuFilter(e.target.value)}
-                className="px-3 py-1.5 bg-[#0A0A0B] border border-white/15 text-xs text-[#F8F5F0] w-44"
+                className="px-3 py-1.5 bg-[#FAFAFA] border border-[#E4E4E7] text-xs text-[#09090B] w-44"
               />
             </div>
 
             <div className="overflow-x-auto max-h-[560px] overflow-y-auto">
               <table className="w-full text-left text-xs">
-                <thead className="bg-[#0A0A0B] border-b border-white/10 text-[10px] uppercase tracking-[0.16em] text-[#F8F5F0]/55 sticky top-0">
+                <thead className="bg-[#FAFAFA] border-b border-[#E4E4E7] text-[10px] uppercase tracking-[0.16em] text-[#52525B] sticky top-0">
                   <tr>
                     <th className="px-4 py-3">Dish &amp; Category</th>
                     <th className="px-4 py-3">Dietary</th>
@@ -1057,22 +1099,22 @@ export function PropertySetupModule() {
                     <th className="px-4 py-3 text-right">Action</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-white/10">
+                <tbody className="divide-y divide-[#E4E4E7]">
                   {filteredMenuItems.map((item) => {
                     const draft = priceDrafts[item.id] ?? String(item.price);
                     const dirty = priceDrafts[item.id] !== undefined && Number(draft) !== item.price;
                     return (
-                      <tr key={item.id} className="hover:bg-white/[0.02]">
+                      <tr key={item.id} className="hover:bg-[#F4F4F5]">
                         <td className="px-4 py-3">
-                          <p className="text-[#F8F5F0] font-medium">{item.name}</p>
-                          <p className="text-[10px] text-[#F8F5F0]/50 mt-0.5">
+                          <p className="text-[#09090B] font-medium">{item.name}</p>
+                          <p className="text-[10px] text-[#71717A] mt-0.5">
                             {item.category} · {item.cuisine} · {item.prepMinutes}m
                           </p>
                         </td>
                         <td className="px-4 py-3">
                           <span
                             className={`text-[10px] font-mono uppercase ${
-                              item.isVeg ? 'text-emerald-400' : 'text-rose-400'
+                              item.isVeg ? 'text-emerald-700' : 'text-rose-700'
                             }`}
                           >
                             {item.isVeg ? 'Veg' : 'Non-Veg'}
@@ -1094,13 +1136,13 @@ export function PropertySetupModule() {
                                   handleApplyDishPrice(item.id, item.name);
                                 }
                               }}
-                              className="w-20 px-2 py-1 bg-[#0A0A0B] border border-[#C8A24A]/35 text-right font-mono text-xs text-[#E6CA7E] tabular-nums"
+                              className="w-20 px-2 py-1 bg-[#FAFAFA] border border-[#D4D4D8] text-right font-mono text-xs text-[#09090B] tabular-nums"
                             />
                             {dirty && (
                               <button
                                 type="button"
                                 onClick={() => handleApplyDishPrice(item.id, item.name)}
-                                className="px-2 py-1 bg-[#C8A24A] text-[#0A0A0B] text-[10px] font-semibold uppercase"
+                                className="px-2 py-1 bg-[#09090B] text-white text-[10px] font-semibold uppercase"
                               >
                                 Save
                               </button>
@@ -1115,7 +1157,7 @@ export function PropertySetupModule() {
                               notify(`Removed "${item.name}" from live menu.`);
                             }}
                             aria-label={`Remove ${item.name}`}
-                            className="inline-flex items-center gap-1 px-2 py-1 border border-rose-500/35 text-rose-300 text-[10px] uppercase hover:bg-rose-950/50"
+                            className="inline-flex items-center gap-1 px-2 py-1 border border-rose-300 text-rose-800 text-[10px] uppercase hover:bg-rose-50"
                           >
                             <Trash2 className="w-3 h-3" />
                           </button>
@@ -1132,19 +1174,19 @@ export function PropertySetupModule() {
           <div className="lg:col-span-5 space-y-6">
             <form
               onSubmit={handleAddDish}
-              className="bg-[#141416] border border-[#C8A24A]/30 p-5 space-y-3.5 text-xs"
+              className="bg-white border border-[#D4D4D8] p-5 space-y-3.5 text-xs"
             >
-              <h3 className="text-[11px] uppercase tracking-[0.22em] text-[#E6CA7E] flex items-center gap-2">
+              <h3 className="text-[11px] uppercase tracking-[0.22em] text-[#09090B] flex items-center gap-2">
                 <Plus className="w-3.5 h-3.5" />
                 Add New Menu Dish (Live to POS &amp; Website)
               </h3>
               {menuError && (
-                <div className="p-2.5 bg-rose-950/50 border border-rose-500/50 text-rose-200 text-[11px]">
+                <div className="p-2.5 bg-rose-50 border border-rose-300 text-rose-800 text-[11px]">
                   {menuError}
                 </div>
               )}
               <div>
-                <label htmlFor="new-dish-name" className="block text-[#F8F5F0]/65 mb-1">
+                <label htmlFor="new-dish-name" className="block text-[#52525B] mb-1">
                   Dish Name *
                 </label>
                 <input
@@ -1154,19 +1196,19 @@ export function PropertySetupModule() {
                   placeholder="e.g. Royal Paneer Tikka"
                   value={dishName}
                   onChange={(e) => setDishName(e.target.value)}
-                  className="w-full px-3 py-2 bg-[#0A0A0B] border border-white/15 text-[#F8F5F0]"
+                  className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#E4E4E7] text-[#09090B]"
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label htmlFor="new-dish-category" className="block text-[#F8F5F0]/65 mb-1">
+                  <label htmlFor="new-dish-category" className="block text-[#52525B] mb-1">
                     Course / Category
                   </label>
                   <select
                     id="new-dish-category"
                     value={dishCategory}
                     onChange={(e) => setDishCategory(e.target.value as MenuCategory)}
-                    className="w-full px-2.5 py-2 bg-[#0A0A0B] border border-white/15 text-[#F8F5F0]"
+                    className="w-full px-2.5 py-2 bg-[#FAFAFA] border border-[#E4E4E7] text-[#09090B]"
                   >
                     {MENU_CATEGORIES.map((c) => (
                       <option key={c} value={c}>
@@ -1176,14 +1218,14 @@ export function PropertySetupModule() {
                   </select>
                 </div>
                 <div>
-                  <label htmlFor="new-dish-cuisine" className="block text-[#F8F5F0]/65 mb-1">
+                  <label htmlFor="new-dish-cuisine" className="block text-[#52525B] mb-1">
                     Cuisine
                   </label>
                   <select
                     id="new-dish-cuisine"
                     value={dishCuisine}
                     onChange={(e) => setDishCuisine(e.target.value as CuisineType)}
-                    className="w-full px-2.5 py-2 bg-[#0A0A0B] border border-white/15 text-[#F8F5F0]"
+                    className="w-full px-2.5 py-2 bg-[#FAFAFA] border border-[#E4E4E7] text-[#09090B]"
                   >
                     {CUISINE_TYPES.map((c) => (
                       <option key={c} value={c}>
@@ -1195,7 +1237,7 @@ export function PropertySetupModule() {
               </div>
               <div className="grid grid-cols-3 gap-3 items-end">
                 <div>
-                  <label htmlFor="new-dish-price" className="block text-[#F8F5F0]/65 mb-1">
+                  <label htmlFor="new-dish-price" className="block text-[#52525B] mb-1">
                     Price (₹) *
                   </label>
                   <input
@@ -1205,11 +1247,11 @@ export function PropertySetupModule() {
                     required
                     value={dishPrice}
                     onChange={(e) => setDishPrice(e.target.value)}
-                    className="w-full px-2.5 py-2 bg-[#0A0A0B] border border-[#C8A24A]/35 text-[#E6CA7E] font-mono"
+                    className="w-full px-2.5 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B] font-mono"
                   />
                 </div>
                 <div>
-                  <label htmlFor="new-dish-prep" className="block text-[#F8F5F0]/65 mb-1">
+                  <label htmlFor="new-dish-prep" className="block text-[#52525B] mb-1">
                     Prep (mins)
                   </label>
                   <input
@@ -1219,7 +1261,7 @@ export function PropertySetupModule() {
                     max={90}
                     value={dishPrepMins}
                     onChange={(e) => setDishPrepMins(e.target.value)}
-                    className="w-full px-2.5 py-2 bg-[#0A0A0B] border border-white/15 text-[#F8F5F0] font-mono"
+                    className="w-full px-2.5 py-2 bg-[#FAFAFA] border border-[#E4E4E7] text-[#09090B] font-mono"
                   />
                 </div>
                 <button
@@ -1227,15 +1269,15 @@ export function PropertySetupModule() {
                   onClick={() => setDishIsVeg((v) => !v)}
                   className={`py-2 px-2.5 border text-[11px] font-semibold uppercase tracking-wider ${
                     dishIsVeg
-                      ? 'bg-emerald-950/60 border-emerald-500/50 text-emerald-300'
-                      : 'bg-rose-950/60 border-rose-500/50 text-rose-300'
+                      ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                      : 'bg-rose-50 border-rose-300 text-rose-800'
                   }`}
                 >
                   {dishIsVeg ? 'Pure Veg' : 'Non-Veg'}
                 </button>
               </div>
               <div>
-                <label htmlFor="new-dish-desc" className="block text-[#F8F5F0]/65 mb-1">
+                <label htmlFor="new-dish-desc" className="block text-[#52525B] mb-1">
                   Short Menu Description
                 </label>
                 <input
@@ -1244,28 +1286,28 @@ export function PropertySetupModule() {
                   placeholder="Char-grilled cottage cheese marinated in saffron & hung curd"
                   value={dishDesc}
                   onChange={(e) => setDishDesc(e.target.value)}
-                  className="w-full px-3 py-2 bg-[#0A0A0B] border border-white/15 text-[#F8F5F0]"
+                  className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#E4E4E7] text-[#09090B]"
                 />
               </div>
               <button
                 type="submit"
                 data-testid="add-menu-dish-btn"
-                className="w-full py-2.5 bg-[#C8A24A] text-[#0A0A0B] text-xs font-semibold uppercase tracking-[0.16em] hover:bg-[#E6CA7E]"
+                className="w-full py-2.5 bg-[#09090B] text-white text-xs font-semibold uppercase tracking-[0.16em] hover:bg-[#09090B]"
               >
                 Publish Dish to Live Menu
               </button>
             </form>
 
             {/* Dining Tables Floor Master */}
-            <div className="bg-[#141416] border border-white/10 p-5 space-y-4 text-xs">
-              <div className="border-b border-white/10 pb-2.5 flex items-center justify-between">
-                <p className="text-[11px] uppercase tracking-[0.22em] text-[#E6CA7E]">
+            <div className="bg-white border border-[#E4E4E7] p-5 space-y-4 text-xs">
+              <div className="border-b border-[#E4E4E7] pb-2.5 flex items-center justify-between">
+                <p className="text-[11px] uppercase tracking-[0.22em] text-[#09090B]">
                   Dining Tables Floor Master ({state.tables.length})
                 </p>
               </div>
 
               {tableError && (
-                <div className="p-2.5 bg-rose-950/50 border border-rose-500/50 text-rose-200 text-[11px]">
+                <div className="p-2.5 bg-rose-50 border border-rose-300 text-rose-800 text-[11px]">
                   {tableError}
                 </div>
               )}
@@ -1276,11 +1318,11 @@ export function PropertySetupModule() {
                   return (
                     <div
                       key={t.id}
-                      className="p-2.5 bg-[#0A0A0B] border border-white/10 flex items-center justify-between gap-2"
+                      className="p-2.5 bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between gap-2"
                     >
                       <div className="min-w-0">
-                        <p className="font-mono font-semibold text-[#F8F5F0]">{t.label}</p>
-                        <p className="text-[10px] text-[#F8F5F0]/50 truncate">
+                        <p className="font-mono font-semibold text-[#09090B]">{t.label}</p>
+                        <p className="text-[10px] text-[#71717A] truncate">
                           {t.seats}p · {t.zone}
                         </p>
                       </div>
@@ -1289,7 +1331,7 @@ export function PropertySetupModule() {
                         disabled={busy}
                         onClick={() => handleRemoveTable(t.id, t.label)}
                         aria-label={`Remove table ${t.label}`}
-                        className="p-1 text-rose-300/80 hover:text-rose-200 disabled:opacity-25 disabled:cursor-not-allowed"
+                        className="p-1 text-rose-800 hover:text-rose-800 disabled:opacity-25 disabled:cursor-not-allowed"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -1298,10 +1340,10 @@ export function PropertySetupModule() {
                 })}
               </div>
 
-              <form onSubmit={handleAddTable} className="pt-3 border-t border-white/10 space-y-2.5">
+              <form onSubmit={handleAddTable} className="pt-3 border-t border-[#E4E4E7] space-y-2.5">
                 <div className="grid grid-cols-3 gap-2">
                   <div>
-                    <label htmlFor="new-table-code" className="block text-[10px] text-[#F8F5F0]/60 mb-1">
+                    <label htmlFor="new-table-code" className="block text-[10px] text-[#52525B] mb-1">
                       Table Code *
                     </label>
                     <input
@@ -1311,11 +1353,11 @@ export function PropertySetupModule() {
                       placeholder="T13"
                       value={newTableCode}
                       onChange={(e) => setNewTableCode(e.target.value)}
-                      className="w-full px-2.5 py-1.5 bg-[#0A0A0B] border border-white/15 text-[#F8F5F0] font-mono uppercase"
+                      className="w-full px-2.5 py-1.5 bg-[#FAFAFA] border border-[#E4E4E7] text-[#09090B] font-mono uppercase"
                     />
                   </div>
                   <div>
-                    <label htmlFor="new-table-seats" className="block text-[10px] text-[#F8F5F0]/60 mb-1">
+                    <label htmlFor="new-table-seats" className="block text-[10px] text-[#52525B] mb-1">
                       Seats
                     </label>
                     <input
@@ -1325,18 +1367,18 @@ export function PropertySetupModule() {
                       max={24}
                       value={newTableSeats}
                       onChange={(e) => setNewTableSeats(e.target.value)}
-                      className="w-full px-2.5 py-1.5 bg-[#0A0A0B] border border-white/15 text-[#F8F5F0] font-mono"
+                      className="w-full px-2.5 py-1.5 bg-[#FAFAFA] border border-[#E4E4E7] text-[#09090B] font-mono"
                     />
                   </div>
                   <div>
-                    <label htmlFor="new-table-zone" className="block text-[10px] text-[#F8F5F0]/60 mb-1">
+                    <label htmlFor="new-table-zone" className="block text-[10px] text-[#52525B] mb-1">
                       Zone
                     </label>
                     <select
                       id="new-table-zone"
                       value={newTableZone}
                       onChange={(e) => setNewTableZone(e.target.value)}
-                      className="w-full px-2 py-1.5 bg-[#0A0A0B] border border-white/15 text-[#F8F5F0]"
+                      className="w-full px-2 py-1.5 bg-[#FAFAFA] border border-[#E4E4E7] text-[#09090B]"
                     >
                       <option value="Main Dining">Main Dining</option>
                       <option value="Brass Lounge">Brass Lounge</option>
@@ -1347,7 +1389,7 @@ export function PropertySetupModule() {
                 <button
                   type="submit"
                   data-testid="add-table-btn"
-                  className="w-full py-2 border border-[#C8A24A]/60 text-[#E6CA7E] hover:bg-[#C8A24A] hover:text-[#0A0A0B] text-[11px] font-semibold uppercase tracking-[0.15em] transition-colors"
+                  className="w-full py-2 border border-[#09090B]/45 text-[#09090B] hover:bg-[#09090B] hover:text-white text-[11px] font-semibold uppercase tracking-[0.15em] transition-colors"
                 >
                   + Add Dining Table to POS
                 </button>
@@ -1361,57 +1403,57 @@ export function PropertySetupModule() {
       {tab === 'staff' && (
         <div className="space-y-6">
           {/* Firebase Cloud Sync Control & Live Server Diagnostics Card */}
-          <div className="bg-[#141416] border border-[#C8A24A]/35 p-6 space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-5">
-              <div className="space-y-1.5 max-w-2xl">
-                <div className="flex items-center gap-2.5">
+          <div className="erp-panel p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="space-y-1 max-w-2xl">
+                <div className="flex items-center gap-2">
                   {cloudUser ? (
-                    <Cloud className="w-5 h-5 text-emerald-400" />
+                    <Cloud className="w-4 h-4 text-emerald-700" />
                   ) : (
-                    <CloudOff className="w-5 h-5 text-[#E6CA7E]" />
+                    <CloudOff className="w-4 h-4 text-[#09090B]" />
                   )}
-                  <h3 className="font-serif text-xl text-[#F8F5F0]">
-                    Live Firebase Cloud Server &amp; Multi-Desk Sync
+                  <h3 className="text-sm font-semibold text-[#09090B]">
+                    Firebase Cloud Sync
                   </h3>
                 </div>
-                <p className="text-xs text-[#F8F5F0]/65 leading-relaxed">
+                <p className="text-xs text-[#52525B]">
                   {cloudUser
-                    ? `Connected as ${cloudUser.email} · Real-time Firestore database sync is active for property "${state.propertyConfig.propertyId}". All desks stay live in sync.`
-                    : 'Running in instant offline-first browser mode. Sign in with your Admin Google account to activate real-time encrypted Firestore sync across reception, kitchen KDS, housekeeping, and owner devices.'}
+                    ? `Signed in as ${cloudUser.email} · Syncing property "${state.propertyConfig.propertyId}".`
+                    : 'Local storage active. Sign in with Google to sync across terminals in real time.'}
                 </p>
                 {cloudError && (
-                  <p className="text-[11px] text-rose-300 font-mono">{cloudError}</p>
+                  <p className="text-[11px] text-rose-800 font-mono">{cloudError}</p>
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2">
                 {cloudUser ? (
                   <>
                     <button
                       type="button"
                       data-testid="push-cloud-btn"
                       onClick={() => void syncNowToCloud()}
-                      className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#C8A24A] text-[#0A0A0B] text-xs font-semibold uppercase tracking-[0.14em] hover:bg-[#E6CA7E]"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#09090B] text-white text-xs font-medium hover:bg-[#27272A]"
                     >
                       <RefreshCw
                         className={`w-3.5 h-3.5 ${cloudSyncState === 'connecting' ? 'animate-spin' : ''}`}
                       />
-                      Push to Firebase ({cloudSyncState})
+                      Push ({cloudSyncState})
                     </button>
                     <button
                       type="button"
                       data-testid="pull-cloud-btn"
                       disabled={pullingCloud}
                       onClick={() => void handlePullFromCloud()}
-                      className="inline-flex items-center gap-2 px-4 py-2.5 border border-emerald-500/45 text-emerald-300 text-xs uppercase tracking-[0.14em] hover:bg-emerald-950/40 disabled:opacity-45"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-emerald-300 text-emerald-800 text-xs font-medium hover:bg-emerald-50 disabled:opacity-45"
                     >
                       <CloudDownload className="w-3.5 h-3.5" />
-                      {pullingCloud ? 'Pulling...' : 'Pull from Cloud'}
+                      {pullingCloud ? 'Pulling…' : 'Pull'}
                     </button>
                     <button
                       type="button"
                       onClick={() => void signOutCloud()}
-                      className="inline-flex items-center gap-2 px-4 py-2.5 border border-white/20 text-[#F8F5F0]/75 text-xs uppercase tracking-[0.14em] hover:text-white"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[#D4D4D8] text-[#27272A] text-xs font-medium hover:border-[#09090B]"
                     >
                       <LogOut className="w-3.5 h-3.5" />
                       Sign Out
@@ -1422,91 +1464,147 @@ export function PropertySetupModule() {
                     type="button"
                     data-testid="connect-firebase-btn"
                     onClick={() => void signInCloud()}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#C8A24A] text-[#0A0A0B] text-xs font-semibold uppercase tracking-[0.16em] hover:bg-[#E6CA7E]"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-[#09090B] text-white text-xs font-medium hover:bg-[#27272A]"
                   >
                     <LogIn className="w-3.5 h-3.5" />
-                    Sign In with Google (Live Firebase)
+                    Connect Firebase
                   </button>
                 )}
+                <button
+                  type="button"
+                  data-testid="verify-firebase-cloud-btn"
+                  disabled={verifyingCloud}
+                  onClick={() => void handleVerifyFirebaseCloud()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-white border border-[#D4D4D8] text-[#09090B] hover:border-[#09090B] text-xs font-medium transition-colors disabled:opacity-45"
+                >
+                  <Activity className={`w-3.5 h-3.5 ${verifyingCloud ? 'animate-pulse' : ''}`} />
+                  {verifyingCloud ? 'Testing…' : 'Test Connection'}
+                </button>
               </div>
             </div>
 
-            {/* Live Firebase Server Endpoint Metadata */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-4 border-t border-white/10 text-xs">
-              <div className="p-3 bg-[#0A0A0B] border border-white/10">
-                <p className="text-[10px] uppercase tracking-[0.18em] text-[#F8F5F0]/45 flex items-center gap-1.5">
-                  <Server className="w-3 h-3 text-[#E6CA7E]" />
+            {/* Live Firebase Server Endpoint Metadata & Full 10/10 Module Sync Coverage */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-4 border-t border-[#E4E4E7] text-xs">
+              <div className="p-3 bg-[#FAFAFA] border border-[#E4E4E7]">
+                <p className="text-[10px] uppercase tracking-[0.18em] text-[#71717A] flex items-center gap-1.5">
+                  <Server className="w-3 h-3 text-[#09090B]" />
                   Firebase Project ID
                 </p>
-                <p className="font-mono text-[#F8F5F0] mt-1 truncate">
+                <p className="font-mono text-[#09090B] font-medium mt-1 truncate">
                   {FIREBASE_SERVER_INFO.projectId}
                 </p>
               </div>
-              <div className="p-3 bg-[#0A0A0B] border border-white/10">
-                <p className="text-[10px] uppercase tracking-[0.18em] text-[#F8F5F0]/45 flex items-center gap-1.5">
-                  <Cloud className="w-3 h-3 text-emerald-400" />
+              <div className="p-3 bg-[#FAFAFA] border border-[#E4E4E7]">
+                <p className="text-[10px] uppercase tracking-[0.18em] text-[#71717A] flex items-center gap-1.5">
+                  <Cloud className="w-3 h-3 text-emerald-700" />
                   Live Firestore Database
                 </p>
-                <p className="font-mono text-[#F8F5F0] mt-1 truncate" title={FIREBASE_SERVER_INFO.firestoreDatabaseId}>
+                <p
+                  className="font-mono text-[#09090B] font-medium mt-1 truncate"
+                  title={FIREBASE_SERVER_INFO.firestoreDatabaseId}
+                >
                   {FIREBASE_SERVER_INFO.firestoreDatabaseId}
                 </p>
               </div>
-              <div className="p-3 bg-[#0A0A0B] border border-white/10">
-                <p className="text-[10px] uppercase tracking-[0.18em] text-[#F8F5F0]/45 flex items-center gap-1.5">
-                  <Globe className="w-3 h-3 text-[#E6CA7E]" />
+              <div className="p-3 bg-[#FAFAFA] border border-[#E4E4E7]">
+                <p className="text-[10px] uppercase tracking-[0.18em] text-[#71717A] flex items-center gap-1.5">
+                  <Globe className="w-3 h-3 text-[#09090B]" />
                   Auth Domain &amp; Property Key
                 </p>
-                <p className="font-mono text-[#F8F5F0] mt-1 truncate">
+                <p className="font-mono text-[#09090B] font-medium mt-1 truncate">
                   {FIREBASE_SERVER_INFO.authDomain} · {state.propertyConfig.propertyId}
                 </p>
               </div>
+              <div className="p-3 bg-[#FAFAFA] border border-[#E4E4E7]">
+                <p className="text-[10px] uppercase tracking-[0.18em] text-[#71717A] flex items-center gap-1.5">
+                  <ShieldCheck className="w-3 h-3 text-emerald-700" />
+                  Module Sync Coverage
+                </p>
+                <p className="font-mono text-[#09090B] font-semibold mt-1 tabular-nums">
+                  9/9 Modules + Config
+                </p>
+                <p className="text-[10px] text-[#52525B] mt-0.5 truncate">
+                  PMS · POS · QR · HK · Stock · Audit · CRM
+                </p>
+              </div>
             </div>
+
+            {firebaseDiagnostic && (
+              <div
+                role="status"
+                data-testid="firebase-diagnostic-report"
+                className={`p-4 border text-xs space-y-2 ${
+                  firebaseDiagnostic.reachable &&
+                  firebaseDiagnostic.authenticated &&
+                  firebaseDiagnostic.emailVerified
+                    ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
+                    : firebaseDiagnostic.reachable
+                    ? 'bg-amber-50 border-amber-300 text-amber-950'
+                    : 'bg-rose-50 border-rose-300 text-rose-950'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-semibold flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    Live Firebase Diagnostics ({firebaseDiagnostic.projectId})
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] tabular-nums">
+                    <span>Reachable: {firebaseDiagnostic.reachable ? 'YES' : 'NO'}</span>
+                    <span>·</span>
+                    <span>Auth: {firebaseDiagnostic.userEmail ?? 'Not Signed In'}</span>
+                    <span>·</span>
+                    <span>Modules Synced: {firebaseDiagnostic.syncedModulesCount}/9</span>
+                    <span>·</span>
+                    <span>{firebaseDiagnostic.latencyMs}ms</span>
+                  </div>
+                </div>
+                <p className="leading-relaxed">{firebaseDiagnostic.statusMessage}</p>
+              </div>
+            )}
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
             {/* Staff Directory & Active Operator Switcher */}
-            <div className="lg:col-span-8 bg-[#141416] border border-white/10 p-6 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3">
+            <div className="lg:col-span-8 erp-panel p-5 space-y-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E4E4E7] pb-3">
                 <div>
-                  <p className="text-[10px] uppercase tracking-[0.22em] text-[#E6CA7E]">
-                    Staff Roster &amp; Role-Based Access Control (RBAC)
-                  </p>
-                  <p className="text-xs text-[#F8F5F0]/60 mt-0.5">
-                    Active Terminal Operator:{' '}
-                    <span className="text-[#E6CA7E] font-semibold">
+                  <h3 className="text-sm font-semibold text-[#09090B]">Staff Roster &amp; Access</h3>
+                  <p className="text-xs text-[#71717A] mt-0.5">
+                    Active Operator:{' '}
+                    <span className="text-[#09090B] font-medium">
                       {activeOperator.fullName} ({activeOperator.role})
                     </span>
                   </p>
                 </div>
               </div>
 
-              <div className="space-y-3">
+              <div className="space-y-2.5">
                 {state.staffMembers.map((staff) => {
                   const isCurrent = staff.id === activeOperator.id;
                   const moduleCount = ROLE_MODULE_ACCESS[staff.role]?.length ?? 0;
                   return (
                     <div
                       key={staff.id}
-                      className={`p-4 border flex flex-wrap items-center justify-between gap-4 text-xs ${
+                      className={`p-3.5 rounded-md border flex flex-wrap items-center justify-between gap-3 text-xs ${
                         isCurrent
-                          ? 'bg-[#0A0A0B] border-[#C8A24A]/60'
-                          : 'bg-[#0A0A0B]/60 border-white/10'
+                          ? 'bg-[#FAFAFA] border-[#09090B]'
+                          : 'bg-white border-[#E4E4E7]'
                       }`}
                     >
                       <div className="space-y-1">
                         <div className="flex items-center gap-2">
-                          <p className="text-sm font-medium text-[#F8F5F0]">{staff.fullName}</p>
-                          <span className="px-2 py-0.5 bg-[#141416] border border-[#C8A24A]/35 text-[10px] text-[#E6CA7E] uppercase tracking-wider">
+                          <p className="text-sm font-medium text-[#09090B]">{staff.fullName}</p>
+                          <span className="px-2 py-0.5 rounded bg-[#F4F4F5] border border-[#E4E4E7] text-[10px] font-medium text-[#27272A]">
                             {staff.role}
                           </span>
                           {!staff.active && (
-                            <span className="px-2 py-0.5 bg-rose-950/60 border border-rose-500/40 text-[10px] text-rose-300 uppercase">
+                            <span className="px-2 py-0.5 rounded bg-rose-50 border border-rose-200 text-[10px] font-medium text-rose-800">
                               Suspended
                             </span>
                           )}
                         </div>
-                        <p className="text-[#F8F5F0]/60 font-mono text-[11px]">
-                          {staff.email} · {staff.department} · {moduleCount} ERP Modules Permitted
+                        <p className="text-[#71717A] font-mono text-[11px]">
+                          {staff.email} · {staff.department} · {moduleCount} modules
                         </p>
                       </div>
 
@@ -1518,19 +1616,19 @@ export function PropertySetupModule() {
                             setActiveOperator(staff.id);
                             notify(`Switched active desk session to ${staff.fullName} (${staff.role}).`);
                           }}
-                          className={`px-3 py-1.5 text-[10px] uppercase tracking-[0.14em] border ${
+                          className={`px-3 py-1.5 rounded-md text-xs font-medium border transition-colors ${
                             isCurrent
-                              ? 'bg-[#C8A24A] text-[#0A0A0B] border-[#C8A24A] font-semibold'
-                              : 'border-white/20 text-[#F8F5F0]/80 hover:border-[#C8A24A]/60 disabled:opacity-35'
+                              ? 'bg-[#09090B] text-white border-[#09090B]'
+                              : 'bg-white border-[#D4D4D8] text-[#09090B] hover:border-[#09090B] disabled:opacity-35'
                           }`}
                         >
-                          {isCurrent ? 'Active Operator' : 'Switch Shift'}
+                          {isCurrent ? 'Active' : 'Switch Shift'}
                         </button>
                         {staff.id !== 'staff-gm' && (
                           <button
                             type="button"
                             onClick={() => toggleStaffMemberActive(staff.id)}
-                            className="px-2.5 py-1.5 text-[10px] uppercase tracking-wider border border-white/15 text-[#F8F5F0]/65 hover:text-white"
+                            className="px-2.5 py-1.5 rounded-md text-xs font-medium border border-[#E4E4E7] text-[#52525B] hover:text-[#09090B] hover:border-[#D4D4D8]"
                           >
                             {staff.active ? 'Disable' : 'Enable'}
                           </button>
@@ -1545,33 +1643,33 @@ export function PropertySetupModule() {
             {/* Add New Staff Member */}
             <form
               onSubmit={handleAddStaff}
-              className="lg:col-span-4 bg-[#141416] border border-[#C8A24A]/30 p-6 space-y-4 text-xs"
+              className="lg:col-span-4 erp-panel p-5 space-y-3.5 text-xs"
             >
-              <h3 className="text-[11px] uppercase tracking-[0.22em] text-[#E6CA7E] flex items-center gap-2">
+              <h3 className="text-sm font-semibold text-[#09090B] flex items-center gap-2">
                 <KeyRound className="w-3.5 h-3.5" />
-                Provision Staff Operator
+                Add Staff Operator
               </h3>
               {staffError && (
-                <div className="p-2.5 bg-rose-950/50 border border-rose-500/50 text-rose-200 text-[11px]">
+                <div className="p-2.5 rounded bg-rose-50 border border-rose-200 text-rose-800 text-[11px]">
                   {staffError}
                 </div>
               )}
               <div>
-                <label htmlFor="staff-name" className="block text-[#F8F5F0]/65 mb-1">
+                <label htmlFor="staff-name" className="block font-medium text-[#3F3F46] mb-1">
                   Full Name *
                 </label>
                 <input
                   id="staff-name"
                   type="text"
                   required
-                  placeholder="e.g. Debashis Saha"
+                  placeholder="Debashis Saha"
                   value={staffName}
                   onChange={(e) => setStaffName(e.target.value)}
-                  className="w-full px-3 py-2 bg-[#0A0A0B] border border-white/15 text-[#F8F5F0]"
+                  className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#E4E4E7] text-[#09090B]"
                 />
               </div>
               <div>
-                <label htmlFor="staff-email" className="block text-[#F8F5F0]/65 mb-1">
+                <label htmlFor="staff-email" className="block font-medium text-[#3F3F46] mb-1">
                   Work Email *
                 </label>
                 <input
@@ -1581,18 +1679,18 @@ export function PropertySetupModule() {
                   placeholder="desk@hotel.com"
                   value={staffEmail}
                   onChange={(e) => setStaffEmail(e.target.value)}
-                  className="w-full px-3 py-2 bg-[#0A0A0B] border border-white/15 text-[#F8F5F0]"
+                  className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#E4E4E7] text-[#09090B]"
                 />
               </div>
               <div>
-                <label htmlFor="staff-role" className="block text-[#F8F5F0]/65 mb-1">
-                  RBAC Security Role
+                <label htmlFor="staff-role" className="block font-medium text-[#3F3F46] mb-1">
+                  Role
                 </label>
                 <select
                   id="staff-role"
                   value={staffRole}
                   onChange={(e) => setStaffRole(e.target.value as StaffRole)}
-                  className="w-full px-3 py-2 bg-[#0A0A0B] border border-white/15 text-[#F8F5F0]"
+                  className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#E4E4E7] text-[#09090B]"
                 >
                   {STAFF_ROLES.map((r) => (
                     <option key={r} value={r}>
@@ -1602,7 +1700,7 @@ export function PropertySetupModule() {
                 </select>
               </div>
               <div>
-                <label htmlFor="staff-dept" className="block text-[#F8F5F0]/65 mb-1">
+                <label htmlFor="staff-dept" className="block font-medium text-[#3F3F46] mb-1">
                   Department
                 </label>
                 <input
@@ -1610,12 +1708,12 @@ export function PropertySetupModule() {
                   type="text"
                   value={staffDept}
                   onChange={(e) => setStaffDept(e.target.value)}
-                  className="w-full px-3 py-2 bg-[#0A0A0B] border border-white/15 text-[#F8F5F0]"
+                  className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#E4E4E7] text-[#09090B]"
                 />
               </div>
               <button
                 type="submit"
-                className="w-full py-2.5 bg-[#C8A24A] text-[#0A0A0B] text-xs font-semibold uppercase tracking-[0.16em]"
+                className="w-full py-2.5 rounded-md bg-[#09090B] text-white hover:bg-[#27272A] text-xs font-medium transition-colors"
               >
                 Add Staff Account
               </button>
@@ -1624,22 +1722,16 @@ export function PropertySetupModule() {
         </div>
       )}
 
-      {/* TAB 5: WINDOWS SERVERLESS SOFTWARE, LOCAL INDEXEDDB, HOSTING & BACKUP */}
+      {/* TAB 5: SYSTEM, LOCAL DATABASE CHECKPOINTS, BACKUP & PROPERTY RESET */}
       {tab === 'deploy' && (
-        <div className="space-y-6">
-          {/* Serverless Windows Desktop Software & Local IndexedDB Engine Card */}
-          <div
-            data-testid="windows-serverless-hub"
-            className="erp-panel border border-[#C8A24A]/40 p-6 space-y-5 text-xs"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-4">
-              <div>
-                <p className="text-[10px] uppercase tracking-[0.22em] text-[#E6CA7E] flex items-center gap-1.5">
-                  <Laptop className="w-3.5 h-3.5" />
-                  100% Free Serverless Windows Desktop ERP · Local IndexedDB Database
-                </p>
-                <h3 className="font-serif text-2xl text-[#F8F5F0] mt-1">
-                  Download &amp; Run Offline on Any Windows 10/11 Hotel PC (Zero Monthly Server Cost)
+        <div className="space-y-5">
+          {/* Local Database & Desktop App Controls */}
+          <div data-testid="windows-serverless-hub" className="erp-panel p-5 space-y-4 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E4E4E7] pb-3.5">
+              <div className="flex items-center gap-2">
+                <Laptop className="w-4 h-4 text-[#09090B]" />
+                <h3 className="text-sm font-semibold text-[#09090B]">
+                  Local Storage &amp; Desktop App
                 </h3>
               </div>
 
@@ -1650,17 +1742,15 @@ export function PropertySetupModule() {
                     onClick={async () => {
                       const res = await installPwa();
                       if (res === 'accepted') {
-                        notify('AurestaOS installed to Windows Desktop & Start Menu!');
+                        notify('App installed to desktop.');
                       } else if (res === 'manual') {
-                        notify(
-                          'Open Edge/Chrome Address Bar → Install App icon (or download the .BAT Windows launcher below).'
-                        );
+                        notify('Use browser Install App icon or download the .BAT launcher.');
                       }
                     }}
-                    className="btn-luxury-gold px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.14em] inline-flex items-center gap-2"
+                    className="px-3 py-1.5 rounded-md bg-[#09090B] text-white hover:bg-[#27272A] text-xs font-medium inline-flex items-center gap-1.5"
                   >
                     <MonitorDown className="w-3.5 h-3.5" />
-                    {isInstallable ? 'Install Windows Desktop App' : 'Install as Windows App'}
+                    {isInstallable ? 'Install App' : 'Install Desktop App'}
                   </button>
                 )}
                 <button
@@ -1676,104 +1766,89 @@ export function PropertySetupModule() {
                     a.href = url;
                     a.download = `${state.propertyConfig.hotelName
                       .toLowerCase()
-                      .replace(/[^a-z0-9]+/g, '-')}-windows-erp.bat`;
+                      .replace(/[^a-z0-9]+/g, '-')}-launcher.bat`;
                     a.click();
                     URL.revokeObjectURL(url);
-                    notify(
-                      'Downloaded Windows Standalone Launcher (.BAT) — double-click on any Windows hotel PC to launch offline ERP.'
-                    );
+                    notify('Downloaded Windows launcher (.BAT).');
                   }}
-                  className="glass-hover-btn px-4 py-2 border border-[#C8A24A]/50 bg-[#0A0A0B] text-[#E6CA7E] text-[11px] font-semibold uppercase tracking-[0.14em] inline-flex items-center gap-2"
+                  className="px-3 py-1.5 rounded-md border border-[#D4D4D8] bg-white text-[#09090B] hover:border-[#09090B] text-xs font-medium inline-flex items-center gap-1.5"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  Download Windows .BAT Launcher
+                  Windows .BAT
                 </button>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-              <div className="glass-hover-panel p-3.5 bg-[#0A0A0B] border border-white/10">
-                <p className="text-[10px] uppercase tracking-[0.16em] text-[#F8F5F0]/50 flex items-center gap-1.5">
-                  <Database className="w-3.5 h-3.5 text-[#E6CA7E]" />
-                  Local DB Engine
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <div className="p-3 rounded-md bg-[#FAFAFA] border border-[#E4E4E7]">
+                <p className="text-[11px] text-[#71717A] flex items-center gap-1.5">
+                  <Database className="w-3.5 h-3.5 text-[#09090B]" />
+                  Engine
                 </p>
-                <p className="text-sm font-medium text-[#F8F5F0] mt-1">{localDbStats.engine}</p>
-                <p className="font-mono text-[10px] text-emerald-300 mt-0.5 tabular-nums">
-                  {localDbStats.totalRecords} active records stored locally
+                <p className="text-xs font-semibold text-[#09090B] mt-1">{localDbStats.engine}</p>
+                <p className="font-mono text-[10px] text-emerald-800 mt-0.5 tabular-nums">
+                  {localDbStats.totalRecords} records
                 </p>
               </div>
-              <div className="glass-hover-panel p-3.5 bg-[#0A0A0B] border border-white/10">
-                <p className="text-[10px] uppercase tracking-[0.16em] text-[#F8F5F0]/50 flex items-center gap-1.5">
-                  <HardDrive className="w-3.5 h-3.5 text-[#E6CA7E]" />
-                  Local Disk Usage
+              <div className="p-3 rounded-md bg-[#FAFAFA] border border-[#E4E4E7]">
+                <p className="text-[11px] text-[#71717A] flex items-center gap-1.5">
+                  <HardDrive className="w-3.5 h-3.5 text-[#09090B]" />
+                  Disk Usage
                 </p>
-                <p className="text-sm font-mono font-medium text-[#F8F5F0] mt-1 tabular-nums">
+                <p className="text-xs font-mono font-semibold text-[#09090B] mt-1 tabular-nums">
                   {formatBytesCompact(localDbStats.estimatedUsageBytes)}
                 </p>
-                <p className="font-mono text-[10px] text-[#F8F5F0]/50 mt-0.5 tabular-nums">
+                <p className="font-mono text-[10px] text-[#71717A] mt-0.5 tabular-nums">
                   Quota: {formatBytesCompact(localDbStats.estimatedQuotaBytes)}
                 </p>
               </div>
-              <div className="glass-hover-panel p-3.5 bg-[#0A0A0B] border border-white/10">
-                <p className="text-[10px] uppercase tracking-[0.16em] text-[#F8F5F0]/50 flex items-center gap-1.5">
-                  <Lock className="w-3.5 h-3.5 text-[#E6CA7E]" />
-                  Disk Protection
+              <div className="p-3 rounded-md bg-[#FAFAFA] border border-[#E4E4E7]">
+                <p className="text-[11px] text-[#71717A] flex items-center gap-1.5">
+                  <Lock className="w-3.5 h-3.5 text-[#09090B]" />
+                  Persistence
                 </p>
-                <p className="text-sm font-medium text-[#F8F5F0] mt-1">
-                  {localDbStats.persistentGranted ? 'Persistent Lock Active' : 'Standard Browser DB'}
+                <p className="text-xs font-semibold text-[#09090B] mt-1">
+                  {localDbStats.persistentGranted ? 'Locked' : 'Standard'}
                 </p>
                 {!localDbStats.persistentGranted ? (
                   <button
                     type="button"
                     onClick={async () => {
                       const ok = await lockPersistentStorage();
-                      notify(
-                        ok
-                          ? 'Persistent Windows disk lock granted for IndexedDB.'
-                          : 'Install the Windows app via Edge/Chrome to grant permanent OS disk lock.'
-                      );
+                      notify(ok ? 'Persistent storage lock enabled.' : 'Install app to enable lock.');
                     }}
-                    className="text-[10px] text-[#E6CA7E] underline underline-offset-4 mt-0.5"
+                    className="text-[10px] text-[#09090B] underline underline-offset-2 mt-0.5"
                   >
-                    Request persistent storage lock →
+                    Request lock
                   </button>
                 ) : (
-                  <p className="text-[10px] text-emerald-300 mt-0.5">Protected from auto-eviction</p>
+                  <p className="text-[10px] text-emerald-800 mt-0.5">Eviction protected</p>
                 )}
               </div>
-              <div className="glass-hover-panel p-3.5 bg-[#0A0A0B] border border-white/10">
-                <p className="text-[10px] uppercase tracking-[0.16em] text-[#F8F5F0]/50 flex items-center gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                  Offline App Runtime
+              <div className="p-3 rounded-md bg-[#FAFAFA] border border-[#E4E4E7]">
+                <p className="text-[11px] text-[#71717A] flex items-center gap-1.5">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
+                  Runtime
                 </p>
-                <p className="text-sm font-medium text-emerald-300 mt-1">
-                  {isInstalled ? 'Running Standalone App' : swReady ? 'Offline Cache Ready' : 'PWA Ready'}
-                </p>
-                <p className="text-[10px] text-[#F8F5F0]/50 mt-0.5">
-                  Full PMS, POS, Banquet &amp; GST offline
+                <p className="text-xs font-semibold text-emerald-800 mt-1">
+                  {isInstalled ? 'Standalone App' : swReady ? 'Offline Ready' : 'Browser'}
                 </p>
               </div>
             </div>
 
-            {/* Instant Local IndexedDB Checkpoints (Time-Machine Snapshots on Local PC) */}
-            <div className="p-4 bg-[#0A0A0B] border border-white/10 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <p className="text-[10px] uppercase tracking-[0.18em] text-[#E6CA7E]">
-                    Local PC Database Checkpoints (IndexedDB Time-Machine · Last 14 Snapshots)
-                  </p>
-                  <p className="text-[11px] text-[#F8F5F0]/55 mt-0.5">
-                    Create instant restore points stored directly inside your Windows PC&rsquo;s local
-                    database before night audits or tariff updates.
-                  </p>
-                </div>
+            {/* Local IndexedDB Checkpoints */}
+            <div className="p-3.5 rounded-md bg-[#FAFAFA] border border-[#E4E4E7] space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <p className="text-xs font-semibold text-[#09090B]">
+                  Local Restore Checkpoints (Last 14)
+                </p>
                 <div className="flex items-center gap-2">
                   <input
                     type="text"
-                    placeholder={`e.g. Pre-Audit ${state.businessDate}`}
+                    placeholder={`Pre-Audit ${state.businessDate}`}
                     value={checkpointLabel}
                     onChange={(e) => setCheckpointLabel(e.target.value)}
-                    className="px-3 py-1.5 bg-[#121215] border border-white/15 text-xs text-[#F8F5F0] w-48 focus:outline-none focus:border-[#C8A24A]"
+                    className="px-2.5 py-1.5 bg-white border border-[#E4E4E7] text-xs text-[#09090B] w-44 focus:outline-none focus:border-[#09090B]"
                   />
                   <button
                     type="button"
@@ -1782,41 +1857,37 @@ export function PropertySetupModule() {
                       const cp = await createLocalCheckpoint(checkpointLabel);
                       if (cp) {
                         setCheckpointLabel('');
-                        notify(`Saved local IndexedDB checkpoint: ${cp.label}`);
+                        notify(`Saved checkpoint: ${cp.label}`);
                       }
                     }}
-                    className="glass-hover-btn px-3 py-1.5 bg-[#C8A24A]/15 border border-[#C8A24A]/45 text-[#E6CA7E] text-[10px] uppercase tracking-[0.14em] font-semibold whitespace-nowrap"
+                    className="px-3 py-1.5 rounded-md bg-[#09090B] text-white hover:bg-[#27272A] text-xs font-medium whitespace-nowrap"
                   >
-                    + Save Checkpoint
+                    Save Checkpoint
                   </button>
                 </div>
               </div>
 
               {localCheckpoints.length > 0 && (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 pt-2 border-t border-white/10">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2 pt-2 border-t border-[#E4E4E7]">
                   {localCheckpoints.slice(0, 4).map((cp) => (
                     <div
                       key={cp.id}
-                      className="p-3 bg-[#121215] border border-white/10 flex items-center justify-between gap-3"
+                      className="p-2.5 rounded bg-white border border-[#E4E4E7] flex items-center justify-between gap-2"
                     >
                       <div className="min-w-0">
-                        <p className="text-xs font-medium text-[#F8F5F0] truncate">{cp.label}</p>
-                        <p className="font-mono text-[10px] text-[#F8F5F0]/50 tabular-nums">
-                          {cp.recordCount} records · {formatBytesCompact(cp.sizeBytes)} ·{' '}
-                          {new Date(cp.savedAt).toLocaleTimeString('en-IN', {
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })}
+                        <p className="text-xs font-medium text-[#09090B] truncate">{cp.label}</p>
+                        <p className="font-mono text-[10px] text-[#71717A] tabular-nums">
+                          {cp.recordCount} records · {formatBytesCompact(cp.sizeBytes)}
                         </p>
                       </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex items-center gap-1 shrink-0">
                         <button
                           type="button"
                           onClick={() => {
                             const res = restoreLocalCheckpoint(cp.id);
                             if (res.ok) notify(`Restored checkpoint: ${cp.label}`);
                           }}
-                          className="glass-hover-btn px-2.5 py-1 border border-[#C8A24A]/40 text-[#E6CA7E] text-[10px] uppercase inline-flex items-center gap-1"
+                          className="px-2 py-1 rounded border border-[#D4D4D8] text-[#09090B] hover:border-[#09090B] text-[11px] inline-flex items-center gap-1"
                         >
                           <RotateCcw className="w-3 h-3" />
                           Restore
@@ -1825,7 +1896,7 @@ export function PropertySetupModule() {
                           type="button"
                           onClick={() => void removeLocalCheckpoint(cp.id)}
                           aria-label={`Delete checkpoint ${cp.label}`}
-                          className="p-1 text-[#F8F5F0]/45 hover:text-rose-300"
+                          className="p-1 text-[#71717A] hover:text-rose-800"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -1837,235 +1908,177 @@ export function PropertySetupModule() {
             </div>
           </div>
 
-          {/* Hostinger Basic/Shared + Live Firebase Hosting Architecture Card */}
-          <div className="erp-panel border border-emerald-500/35 p-6 space-y-4 text-xs">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3">
-              <div>
-                <p className="text-[10px] uppercase tracking-[0.22em] text-emerald-400 flex items-center gap-1.5">
-                  <Globe className="w-3.5 h-3.5" />
-                  Hostinger Basic / Shared Hosting + Live Firebase Server Ready
-                </p>
-                <h3 className="font-serif text-xl text-[#F8F5F0] mt-1">
-                  Zero-Node.js Production Architecture (100% Compatible with Hostinger Single &amp; Above)
-                </h3>
-              </div>
-              <span className="px-2.5 py-1 bg-emerald-950/60 border border-emerald-500/40 text-emerald-300 font-mono text-[10px] uppercase">
-                .htaccess Included
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="p-3.5 bg-[#0A0A0B] border border-white/10 space-y-1.5">
-                <p className="text-[10px] uppercase tracking-[0.18em] text-[#E6CA7E] font-semibold">
-                  1. Upload Static Build to public_html
-                </p>
-                <p className="text-[#F8F5F0]/70 leading-relaxed">
-                  Run <span className="font-mono text-[#F8F5F0]">npm run build</span> and upload the
-                  entire <span className="font-mono text-[#F8F5F0]">dist/</span> folder (including{' '}
-                  <span className="font-mono text-[#F8F5F0]">.htaccess</span>) to Hostinger{' '}
-                  <span className="font-mono text-[#F8F5F0]">public_html/</span>. No Node.js server
-                  needed.
-                </p>
-              </div>
-              <div className="p-3.5 bg-[#0A0A0B] border border-white/10 space-y-1.5">
-                <p className="text-[10px] uppercase tracking-[0.18em] text-[#E6CA7E] font-semibold">
-                  2. Direct /admin ERP Entry &amp; SSL
-                </p>
-                <p className="text-[#F8F5F0]/70 leading-relaxed">
-                  Enable free HTTPS SSL in Hostinger hPanel. Guests visit{' '}
-                  <span className="font-mono text-[#F8F5F0]">yourdomain.com</span> while hotel staff
-                  open <span className="font-mono text-[#F8F5F0]">yourdomain.com/admin</span>{' '}
-                  directly.
-                </p>
-              </div>
-              <div className="p-3.5 bg-[#0A0A0B] border border-white/10 space-y-1.5">
-                <p className="text-[10px] uppercase tracking-[0.18em] text-[#E6CA7E] font-semibold">
-                  3. Whitelist Domain in Firebase Auth
-                </p>
-                <p className="text-[#F8F5F0]/70 leading-relaxed">
-                  In Firebase Console ({FIREBASE_SERVER_INFO.projectId}) → Authentication → Settings
-                  → Authorized domains, add your Hostinger domain so live Google Sign-In &amp;
-                  Firestore sync connect instantly.
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* New Client Hotel Onboarding */}
-          <form
-            onSubmit={handleProvisionBlankHotel}
-            className="lg:col-span-7 bg-[#141416] border border-[#C8A24A]/35 p-6 space-y-4 text-xs"
-          >
-            <div className="border-b border-white/10 pb-3">
-              <p className="text-[10px] uppercase tracking-[0.22em] text-[#E6CA7E] flex items-center gap-1.5">
-                <Rocket className="w-3.5 h-3.5" />
-                Deploy for a New Client Hotel (Day-1 Blank Production Setup)
-              </p>
-              <p className="text-[#F8F5F0]/60 mt-1">
-                Clears all sample demo bookings, KOTs, and ledgers and provisions a pristine live
-                property configured with your client&apos;s legal name, GSTIN, and invoice sequence.
-              </p>
-            </div>
-
-            {clientError && (
-              <div className="p-3 bg-rose-950/50 border border-rose-500/50 text-rose-200 flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>{clientError}</span>
-              </div>
-            )}
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label htmlFor="client-name" className="block text-[#F8F5F0]/65 mb-1">
-                  Client Hotel Name *
-                </label>
-                <input
-                  id="client-name"
-                  type="text"
-                  required
-                  placeholder="e.g. The Grand Sovereign"
-                  value={clientName}
-                  onChange={(e) => setClientName(e.target.value)}
-                  className="w-full px-3 py-2 bg-[#0A0A0B] border border-white/15 text-[#F8F5F0]"
-                />
-              </div>
-              <div>
-                <label htmlFor="client-legal" className="block text-[#F8F5F0]/65 mb-1">
-                  Legal Entity Name *
-                </label>
-                <input
-                  id="client-legal"
-                  type="text"
-                  required
-                  placeholder="e.g. Sovereign Hospitality LLP"
-                  value={clientLegal}
-                  onChange={(e) => setClientLegal(e.target.value)}
-                  className="w-full px-3 py-2 bg-[#0A0A0B] border border-white/15 text-[#F8F5F0]"
-                />
-              </div>
-              <div>
-                <label htmlFor="client-city" className="block text-[#F8F5F0]/65 mb-1">
-                  City *
-                </label>
-                <input
-                  id="client-city"
-                  type="text"
-                  required
-                  placeholder="e.g. Mumbai"
-                  value={clientCity}
-                  onChange={(e) => setClientCity(e.target.value)}
-                  className="w-full px-3 py-2 bg-[#0A0A0B] border border-white/15 text-[#F8F5F0]"
-                />
-              </div>
-              <div>
-                <label htmlFor="client-state" className="block text-[#F8F5F0]/65 mb-1">
-                  Indian State *
-                </label>
-                <select
-                  id="client-state"
-                  value={clientStateCode}
-                  onChange={(e) => setClientStateCode(e.target.value)}
-                  className="w-full px-3 py-2 bg-[#0A0A0B] border border-white/15 text-[#F8F5F0]"
-                >
-                  {stateOptions.map(([code, name]) => (
-                    <option key={code} value={code}>
-                      {code} — {name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label htmlFor="client-gstin" className="block text-[#F8F5F0]/65 mb-1">
-                  Client Hotel GSTIN *
-                </label>
-                <input
-                  id="client-gstin"
-                  type="text"
-                  maxLength={15}
-                  required
-                  placeholder="27AABCS1429B1Z5"
-                  value={clientGstin}
-                  onChange={(e) => setClientGstin(e.target.value.toUpperCase())}
-                  className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/35 text-[#E6CA7E] font-mono uppercase"
-                />
-              </div>
-              <div>
-                <label htmlFor="client-phone" className="block text-[#F8F5F0]/65 mb-1">
-                  Hotel Phone *
-                </label>
-                <input
-                  id="client-phone"
-                  type="text"
-                  required
-                  placeholder="+91 98201 11223"
-                  value={clientPhone}
-                  onChange={(e) => setClientPhone(e.target.value)}
-                  className="w-full px-3 py-2 bg-[#0A0A0B] border border-white/15 text-[#F8F5F0] font-mono"
-                />
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              className="w-full py-3 bg-[#C8A24A] text-[#0A0A0B] text-xs font-semibold uppercase tracking-[0.18em] hover:bg-[#E6CA7E]"
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            {/* Blank Property Provisioning */}
+            <form
+              onSubmit={handleProvisionBlankHotel}
+              className="lg:col-span-7 erp-panel p-5 space-y-4 text-xs"
             >
-              Initialize Blank Production Hotel
-            </button>
-          </form>
+              <div className="border-b border-[#E4E4E7] pb-3">
+                <h3 className="text-sm font-semibold text-[#09090B]">
+                  Initialize New Property
+                </h3>
+                <p className="text-[#71717A] mt-0.5">
+                  Clears sample data and configures a clean database for a property GSTIN.
+                </p>
+              </div>
 
-          {/* Data Portability & Backup */}
-          <div className="lg:col-span-5 bg-[#141416] border border-white/10 p-6 space-y-5 text-xs">
-            <div className="border-b border-white/10 pb-3">
-              <p className="text-[10px] uppercase tracking-[0.22em] text-[#E6CA7E] flex items-center gap-1.5">
-                <ShieldCheck className="w-3.5 h-3.5" />
-                Backup, Restore &amp; Sales Demo Reset
-              </p>
-              <p className="text-[#F8F5F0]/60 mt-1">
-                Export full encrypted JSON backups for CA audits or reset to the full Hotel Auresta
-                sales showcase dataset before a client pitch.
-              </p>
-            </div>
+              {clientError && (
+                <div className="p-2.5 rounded bg-rose-50 border border-rose-200 text-rose-800 flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{clientError}</span>
+                </div>
+              )}
 
-            <div className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label htmlFor="client-name" className="block font-medium text-[#3F3F46] mb-1">
+                    Hotel Name *
+                  </label>
+                  <input
+                    id="client-name"
+                    type="text"
+                    required
+                    placeholder="The Grand Sovereign"
+                    value={clientName}
+                    onChange={(e) => setClientName(e.target.value)}
+                    className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#E4E4E7] text-[#09090B]"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="client-legal" className="block font-medium text-[#3F3F46] mb-1">
+                    Legal Entity Name *
+                  </label>
+                  <input
+                    id="client-legal"
+                    type="text"
+                    required
+                    placeholder="Sovereign Hospitality LLP"
+                    value={clientLegal}
+                    onChange={(e) => setClientLegal(e.target.value)}
+                    className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#E4E4E7] text-[#09090B]"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="client-city" className="block font-medium text-[#3F3F46] mb-1">
+                    City *
+                  </label>
+                  <input
+                    id="client-city"
+                    type="text"
+                    required
+                    placeholder="Mumbai"
+                    value={clientCity}
+                    onChange={(e) => setClientCity(e.target.value)}
+                    className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#E4E4E7] text-[#09090B]"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="client-state" className="block font-medium text-[#3F3F46] mb-1">
+                    State *
+                  </label>
+                  <select
+                    id="client-state"
+                    value={clientStateCode}
+                    onChange={(e) => setClientStateCode(e.target.value)}
+                    className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#E4E4E7] text-[#09090B]"
+                  >
+                    {stateOptions.map(([code, name]) => (
+                      <option key={code} value={code}>
+                        {code} — {name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="client-gstin" className="block font-medium text-[#3F3F46] mb-1">
+                    GSTIN *
+                  </label>
+                  <input
+                    id="client-gstin"
+                    type="text"
+                    maxLength={15}
+                    required
+                    placeholder="27AABCS1429B1Z5"
+                    value={clientGstin}
+                    onChange={(e) => setClientGstin(e.target.value.toUpperCase())}
+                    className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B] font-mono uppercase"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="client-phone" className="block font-medium text-[#3F3F46] mb-1">
+                    Phone *
+                  </label>
+                  <input
+                    id="client-phone"
+                    type="text"
+                    required
+                    placeholder="+91 98201 11223"
+                    value={clientPhone}
+                    onChange={(e) => setClientPhone(e.target.value)}
+                    className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#E4E4E7] text-[#09090B] font-mono"
+                  />
+                </div>
+              </div>
+
               <button
-                type="button"
-                onClick={handleExportBackup}
-                className="w-full py-2.5 px-4 border border-[#C8A24A]/50 text-[#E6CA7E] uppercase tracking-[0.14em] flex items-center justify-center gap-2 hover:bg-[#C8A24A]/10"
+                type="submit"
+                className="w-full py-2.5 rounded-md bg-[#09090B] text-white text-xs font-medium hover:bg-[#27272A]"
               >
-                <Download className="w-3.5 h-3.5" />
-                Download Full Property Backup (.JSON)
+                Initialize Clean Property Database
               </button>
+            </form>
 
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".json,application/json"
-                onChange={handleImportFile}
-                className="hidden"
-              />
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="w-full py-2.5 px-4 border border-white/20 text-[#F8F5F0]/85 uppercase tracking-[0.14em] flex items-center justify-center gap-2 hover:border-white/40"
-              >
-                <Upload className="w-3.5 h-3.5" />
-                Restore Property Backup (.JSON)
-              </button>
+            {/* Backup & Restore */}
+            <div className="lg:col-span-5 erp-panel p-5 space-y-4 text-xs">
+              <div className="border-b border-[#E4E4E7] pb-3">
+                <h3 className="text-sm font-semibold text-[#09090B]">
+                  Backup &amp; Restore
+                </h3>
+                <p className="text-[#71717A] mt-0.5">
+                  Export or restore full property JSON backups.
+                </p>
+              </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  resetDemoData();
-                  notify('Restored full Hotel Auresta commercial demo dataset.');
-                }}
-                className="w-full py-2.5 px-4 border border-white/10 text-[#F8F5F0]/55 uppercase tracking-[0.14em] hover:text-white hover:border-white/25"
-              >
-                Restore Demo Showcase Dataset
-              </button>
+              <div className="space-y-2.5">
+                <button
+                  type="button"
+                  onClick={handleExportBackup}
+                  className="w-full py-2 px-3 rounded-md border border-[#D4D4D8] bg-white text-[#09090B] font-medium flex items-center justify-center gap-2 hover:border-[#09090B]"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Export JSON Backup
+                </button>
+
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".json,application/json"
+                  onChange={handleImportFile}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="w-full py-2 px-3 rounded-md border border-[#E4E4E7] bg-[#FAFAFA] text-[#27272A] font-medium flex items-center justify-center gap-2 hover:border-[#09090B]"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  Import JSON Backup
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    resetDemoData();
+                    notify('Sample dataset restored.');
+                  }}
+                  className="w-full py-2 px-3 rounded-md border border-[#E4E4E7] text-[#52525B] hover:text-[#09090B] hover:border-[#D4D4D8]"
+                >
+                  Reset Sample Data
+                </button>
+              </div>
             </div>
           </div>
-        </div>
         </div>
       )}
     </div>

@@ -50,30 +50,28 @@ export function ChannelManager() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4 pb-5 border-b border-[#C8A24A]/20">
-        <div>
-          <p className="text-[11px] uppercase tracking-[0.22em] text-[#C8A24A]">
-            FX CRS &amp; 2-Way Channel Manager · Live OTA Rate Parity
-          </p>
-          <h2 className="font-serif text-3xl text-[#F8F5F0] mt-1">
-            OTA Distribution, Stop-Sell &amp; Dynamic Rate Plans
-          </h2>
+      {/* Software Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-[#E4E4E7]">
+        <div className="flex items-baseline gap-2.5">
+          <h1 className="text-xl font-semibold text-[#09090B] tracking-tight">Channel Manager</h1>
+          <span className="font-mono text-xs text-[#71717A] tabular-nums">
+            {channelSummary.active}/{state.channels.length} channels active
+          </span>
         </div>
 
         <button
           type="button"
           data-testid="push-ari-btn"
           onClick={handleBulkPush}
-          className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#C8A24A] text-[#0A0A0B] hover:bg-[#E6CA7E] transition-colors text-xs font-semibold uppercase tracking-[0.14em]"
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-[#09090B] text-white hover:bg-[#27272A] transition-colors text-xs font-medium whitespace-nowrap"
         >
           <RefreshCw className="w-3.5 h-3.5" />
-          Push Rates &amp; Inventory (ARI)
+          Push Rates &amp; Inventory
         </button>
       </div>
 
       {bannerMessage && (
-        <div className="p-4 bg-emerald-950/50 border border-emerald-500/40 text-xs text-emerald-300 flex items-center gap-2.5">
+        <div className="p-4 bg-emerald-50 border border-emerald-300 text-xs text-emerald-800 flex items-center gap-2.5">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
           <span>{bannerMessage}</span>
         </div>
@@ -81,56 +79,56 @@ export function ChannelManager() {
 
       {/* Channel KPIs */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-[#141416] border border-[#C8A24A]/25 p-4">
-          <p className="text-[10px] uppercase tracking-[0.2em] text-[#E6CA7E]">Live Selling Channels</p>
-          <p className="font-serif text-3xl text-[#F8F5F0] mt-1 tabular-nums">
+        <div className="bg-white border border-[#D4D4D8] p-4">
+          <p className="text-[10px] uppercase tracking-[0.2em] text-[#09090B]">Live Selling Channels</p>
+          <p className="font-serif text-3xl text-[#09090B] mt-1 tabular-nums">
             {channelSummary.active}
-            <span className="text-base text-[#F8F5F0]/45">/{state.channels.length}</span>
+            <span className="text-base text-[#71717A]">/{state.channels.length}</span>
           </p>
         </div>
-        <div className="bg-[#141416] border border-white/10 p-4">
-          <p className="text-[10px] uppercase tracking-[0.2em] text-[#F8F5F0]/55">
+        <div className="bg-white border border-[#E4E4E7] p-4">
+          <p className="text-[10px] uppercase tracking-[0.2em] text-[#52525B]">
             Live Sellable Inventory
           </p>
-          <p className="font-serif text-3xl text-emerald-400 mt-1 tabular-nums">
+          <p className="font-serif text-3xl text-emerald-700 mt-1 tabular-nums">
             {channelSummary.vacantTotal} Rooms
           </p>
         </div>
-        <div className="bg-[#141416] border border-white/10 p-4">
-          <p className="text-[10px] uppercase tracking-[0.2em] text-[#F8F5F0]/55">
+        <div className="bg-white border border-[#E4E4E7] p-4">
+          <p className="text-[10px] uppercase tracking-[0.2em] text-[#52525B]">
             MTD Channel Bookings
           </p>
-          <p className="font-serif text-3xl text-[#F8F5F0] mt-1 tabular-nums">
+          <p className="font-serif text-3xl text-[#09090B] mt-1 tabular-nums">
             {channelSummary.totalBookings}
           </p>
         </div>
-        <div className="bg-[#141416] border border-white/10 p-4">
-          <p className="text-[10px] uppercase tracking-[0.2em] text-[#F8F5F0]/55">
+        <div className="bg-white border border-[#E4E4E7] p-4">
+          <p className="text-[10px] uppercase tracking-[0.2em] text-[#52525B]">
             MTD Channel Gross Volume
           </p>
-          <p className="font-serif text-3xl text-[#E6CA7E] mt-1 tabular-nums">
+          <p className="font-serif text-3xl text-[#09090B] mt-1 tabular-nums">
             {formatINR(channelSummary.totalRev)}
           </p>
         </div>
       </div>
 
       {/* Connected OTA & Direct Channels Table */}
-      <div className="bg-[#141416] border border-[#C8A24A]/20 overflow-x-auto">
-        <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between">
+      <div className="bg-white border border-[#D4D4D8] overflow-x-auto">
+        <div className="px-5 py-4 border-b border-[#E4E4E7] flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Globe className="w-4 h-4 text-[#C8A24A]" />
-            <h3 className="font-serif text-xl text-[#F8F5F0]">
+            <Globe className="w-4 h-4 text-[#09090B]" />
+            <h3 className="font-serif text-xl text-[#09090B]">
               Connected Distribution Channels (2-Way XML)
             </h3>
           </div>
-          <span className="text-xs text-[#F8F5F0]/50">
+          <span className="text-xs text-[#71717A]">
             Instant inventory lock prevents overbooking
           </span>
         </div>
 
         <table className="w-full text-xs text-left">
           <thead>
-            <tr className="border-b border-white/10 bg-[#0A0A0B] text-[#F8F5F0]/55 uppercase tracking-wider">
+            <tr className="border-b border-[#E4E4E7] bg-[#FAFAFA] text-[#52525B] uppercase tracking-wider">
               <th className="p-3.5">Channel</th>
               <th className="p-3.5 text-right">Commission</th>
               <th className="p-3.5 text-right">Rate Markup</th>
@@ -139,31 +137,31 @@ export function ChannelManager() {
               <th className="p-3.5 text-right">2-Way Test</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-white/10 tabular-nums">
+          <tbody className="divide-y divide-[#E4E4E7] tabular-nums">
             {state.channels.map((ch) => (
-              <tr key={ch.id} className="hover:bg-white/[0.02]">
+              <tr key={ch.id} className="hover:bg-[#F4F4F5]">
                 <td className="p-3.5">
                   <div className="flex items-center gap-2">
-                    <span className="font-mono text-[10px] px-1.5 py-0.5 bg-[#0A0A0B] border border-[#C8A24A]/35 text-[#E6CA7E]">
+                    <span className="font-mono text-[10px] px-1.5 py-0.5 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]">
                       {ch.code}
                     </span>
-                    <span className="text-sm font-medium text-[#F8F5F0]">{ch.name}</span>
+                    <span className="text-sm font-medium text-[#09090B]">{ch.name}</span>
                   </div>
-                  <p className="text-[11px] text-[#F8F5F0]/45 mt-0.5">
+                  <p className="text-[11px] text-[#71717A] mt-0.5">
                     Last ARI sync: {ch.lastSyncedAt}
                   </p>
                 </td>
                 <td className="p-3.5 text-right font-mono">
-                  <span className={ch.commissionPct === 0 ? 'text-emerald-400 font-semibold' : 'text-[#F8F5F0]/80'}>
+                  <span className={ch.commissionPct === 0 ? 'text-emerald-700 font-semibold' : 'text-[#27272A]'}>
                     {ch.commissionPct}%
                   </span>
                 </td>
-                <td className="p-3.5 text-right font-mono text-[#F8F5F0]/80">
+                <td className="p-3.5 text-right font-mono text-[#27272A]">
                   {ch.rateParityMarkupPct > 0 ? `+${ch.rateParityMarkupPct}%` : `${ch.rateParityMarkupPct}%`}
                 </td>
                 <td className="p-3.5 text-right font-mono">
-                  <p className="text-[#F8F5F0]">{formatINR(ch.revenueThisMonth)}</p>
-                  <p className="text-[10px] text-[#F8F5F0]/45">{ch.bookingsThisMonth} bookings</p>
+                  <p className="text-[#09090B]">{formatINR(ch.revenueThisMonth)}</p>
+                  <p className="text-[10px] text-[#71717A]">{ch.bookingsThisMonth} bookings</p>
                 </td>
                 <td className="p-3.5">
                   <div className="flex flex-wrap items-center gap-2">
@@ -172,8 +170,8 @@ export function ChannelManager() {
                       onClick={() => toggleOtaChannel(ch.id, 'active')}
                       className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] border ${
                         ch.active
-                          ? 'bg-emerald-950/50 border-emerald-500/45 text-emerald-300'
-                          : 'bg-[#0A0A0B] border-white/15 text-[#F8F5F0]/50'
+                          ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                          : 'bg-[#FAFAFA] border-[#E4E4E7] text-[#71717A]'
                       }`}
                     >
                       {ch.active ? <PlayCircle className="w-3 h-3" /> : <PauseCircle className="w-3 h-3" />}
@@ -184,8 +182,8 @@ export function ChannelManager() {
                       onClick={() => toggleOtaChannel(ch.id, 'stopSell')}
                       className={`px-2.5 py-1 text-[11px] border ${
                         ch.stopSell
-                          ? 'bg-red-950/60 border-red-500/50 text-red-300 font-semibold'
-                          : 'bg-[#0A0A0B] border-white/15 text-[#F8F5F0]/65 hover:border-red-400/50'
+                          ? 'bg-rose-50 border-rose-300 text-rose-800 font-semibold'
+                          : 'bg-[#FAFAFA] border-[#E4E4E7] text-[#52525B] hover:border-red-400/50'
                       }`}
                     >
                       {ch.stopSell ? 'STOP-SELL ON' : 'Selling Open'}
@@ -198,7 +196,7 @@ export function ChannelManager() {
                     data-testid={`simulate-ota-${ch.code}`}
                     disabled={!ch.active || ch.stopSell}
                     onClick={() => handleSimulateOta(ch.id, ch.name)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#1F1D18] border border-[#C8A24A]/45 text-[#E6CA7E] hover:bg-[#C8A24A] hover:text-[#0A0A0B] disabled:opacity-35 transition-colors text-[11px] font-semibold uppercase tracking-wider"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#F4F4F5] border border-[#09090B]/45 text-[#09090B] hover:bg-[#09090B] hover:text-white disabled:opacity-35 transition-colors text-[11px] font-semibold uppercase tracking-wider"
                   >
                     <DownloadCloud className="w-3.5 h-3.5" />
                     Pull OTA Booking
@@ -211,15 +209,15 @@ export function ChannelManager() {
       </div>
 
       {/* Dynamic Rate Plans & Meal Plan Supplement Manager */}
-      <div className="bg-[#141416] border border-[#C8A24A]/20 p-6 space-y-4">
-        <div className="flex items-center justify-between border-b border-white/10 pb-3">
+      <div className="bg-white border border-[#D4D4D8] p-6 space-y-4">
+        <div className="flex items-center justify-between border-b border-[#E4E4E7] pb-3">
           <div className="flex items-center gap-2">
-            <Sliders className="w-4 h-4 text-[#C8A24A]" />
-            <h3 className="font-serif text-xl text-[#F8F5F0]">
+            <Sliders className="w-4 h-4 text-[#09090B]" />
+            <h3 className="font-serif text-xl text-[#09090B]">
               Dynamic BAR Rate Plans &amp; Meal Supplements (EP / CP / MAP / AP)
             </h3>
           </div>
-          <span className="text-xs text-[#F8F5F0]/55">
+          <span className="text-xs text-[#52525B]">
             Changes sync immediately to Front Desk &amp; Booking Engine
           </span>
         </div>
@@ -231,23 +229,23 @@ export function ChannelManager() {
             return (
               <div
                 key={rp.categoryId}
-                className="bg-[#0A0A0B] border border-white/10 p-4 space-y-3 text-xs"
+                className="bg-[#FAFAFA] border border-[#E4E4E7] p-4 space-y-3 text-xs"
               >
-                <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
+                <div className="flex items-center justify-between border-b border-[#E4E4E7] pb-2.5">
                   <div>
-                    <p className="font-serif text-lg text-[#F8F5F0]">{cat?.name}</p>
-                    <p className="text-[11px] text-[#F8F5F0]/50">
-                      Live Available: <span className="text-emerald-400 font-mono">{avail} Suites</span>
+                    <p className="font-serif text-lg text-[#09090B]">{cat?.name}</p>
+                    <p className="text-[11px] text-[#71717A]">
+                      Live Available: <span className="text-emerald-700 font-mono">{avail} Suites</span>
                     </p>
                   </div>
-                  <span className="font-mono text-sm text-[#C8A24A] font-semibold tabular-nums">
+                  <span className="font-mono text-sm text-[#09090B] font-semibold tabular-nums">
                     {formatINR(rp.rackRate)}/N
                   </span>
                 </div>
 
                 <div className="grid grid-cols-3 gap-2.5">
                   <div>
-                    <label className="block text-[10px] text-[#F8F5F0]/55 mb-1">BAR Rack ₹</label>
+                    <label className="block text-[10px] text-[#52525B] mb-1">BAR Rack ₹</label>
                     <input
                       type="number"
                       aria-label={`Rack rate for ${cat?.name}`}
@@ -257,11 +255,11 @@ export function ChannelManager() {
                           rackRate: Math.max(1000, Number(e.target.value) || 0),
                         })
                       }
-                      className="w-full px-2.5 py-1.5 bg-[#141416] border border-[#C8A24A]/25 text-[#F8F5F0] font-mono"
+                      className="w-full px-2.5 py-1.5 bg-white border border-[#D4D4D8] text-[#09090B] font-mono"
                     />
                   </div>
                   <div>
-                    <label className="block text-[10px] text-[#F8F5F0]/55 mb-1">Weekend Surge %</label>
+                    <label className="block text-[10px] text-[#52525B] mb-1">Weekend Surge %</label>
                     <input
                       type="number"
                       aria-label={`Weekend surge for ${cat?.name}`}
@@ -271,11 +269,11 @@ export function ChannelManager() {
                           weekendSurgePct: Math.max(0, Number(e.target.value) || 0),
                         })
                       }
-                      className="w-full px-2.5 py-1.5 bg-[#141416] border border-[#C8A24A]/25 text-[#F8F5F0] font-mono"
+                      className="w-full px-2.5 py-1.5 bg-white border border-[#D4D4D8] text-[#09090B] font-mono"
                     />
                   </div>
                   <div>
-                    <label className="block text-[10px] text-[#F8F5F0]/55 mb-1">Corp Disc %</label>
+                    <label className="block text-[10px] text-[#52525B] mb-1">Corp Disc %</label>
                     <input
                       type="number"
                       aria-label={`Corporate discount for ${cat?.name}`}
@@ -285,11 +283,11 @@ export function ChannelManager() {
                           corporateDiscountPct: Math.max(0, Number(e.target.value) || 0),
                         })
                       }
-                      className="w-full px-2.5 py-1.5 bg-[#141416] border border-[#C8A24A]/25 text-[#F8F5F0] font-mono"
+                      className="w-full px-2.5 py-1.5 bg-white border border-[#D4D4D8] text-[#09090B] font-mono"
                     />
                   </div>
                   <div>
-                    <label className="block text-[10px] text-[#F8F5F0]/55 mb-1">CP (B&amp;B) +₹</label>
+                    <label className="block text-[10px] text-[#52525B] mb-1">CP (B&amp;B) +₹</label>
                     <input
                       type="number"
                       value={rp.cpSupplement}
@@ -298,11 +296,11 @@ export function ChannelManager() {
                           cpSupplement: Math.max(0, Number(e.target.value) || 0),
                         })
                       }
-                      className="w-full px-2.5 py-1.5 bg-[#141416] border border-white/15 text-[#F8F5F0] font-mono"
+                      className="w-full px-2.5 py-1.5 bg-white border border-[#E4E4E7] text-[#09090B] font-mono"
                     />
                   </div>
                   <div>
-                    <label className="block text-[10px] text-[#F8F5F0]/55 mb-1">MAP +₹</label>
+                    <label className="block text-[10px] text-[#52525B] mb-1">MAP +₹</label>
                     <input
                       type="number"
                       value={rp.mapSupplement}
@@ -311,11 +309,11 @@ export function ChannelManager() {
                           mapSupplement: Math.max(0, Number(e.target.value) || 0),
                         })
                       }
-                      className="w-full px-2.5 py-1.5 bg-[#141416] border border-white/15 text-[#F8F5F0] font-mono"
+                      className="w-full px-2.5 py-1.5 bg-white border border-[#E4E4E7] text-[#09090B] font-mono"
                     />
                   </div>
                   <div>
-                    <label className="block text-[10px] text-[#F8F5F0]/55 mb-1">AP (All) +₹</label>
+                    <label className="block text-[10px] text-[#52525B] mb-1">AP (All) +₹</label>
                     <input
                       type="number"
                       value={rp.apSupplement}
@@ -324,7 +322,7 @@ export function ChannelManager() {
                           apSupplement: Math.max(0, Number(e.target.value) || 0),
                         })
                       }
-                      className="w-full px-2.5 py-1.5 bg-[#141416] border border-white/15 text-[#F8F5F0] font-mono"
+                      className="w-full px-2.5 py-1.5 bg-white border border-[#E4E4E7] text-[#09090B] font-mono"
                     />
                   </div>
                 </div>

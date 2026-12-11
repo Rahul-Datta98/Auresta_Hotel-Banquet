@@ -80,17 +80,43 @@ import {
   resolveConciergeDispatchRoute,
 } from '../utils/qrConciergeEngine';
 import {
+  analyzeOperationalPrecision,
+  applyDynamicYieldMultiplier,
+  AutomationExecutionSummary,
+  buildAutoReplenishmentPOs,
+  pickBalancedAttendant,
+} from '../utils/erpAutomationEngine';
+import {
   auth,
   computeStateModuleFingerprints,
   ensureUserProfiles,
+  fetchEncryptedKycVaultFromCloud,
   fetchPropertyFromCloud,
+  FirebaseConnectionReport,
   pushDirtyModulesToCloud,
   pushFullStateSnapshotToCloud,
+  saveEncryptedKycRecordToCloud,
   saveNightAuditToCloud,
   signInStaffWithGoogle,
   signOutStaff,
   subscribePropertyCloudUpdates,
+  updateKycFrroStatusInCloud,
+  verifyFirebaseLiveConnection,
 } from '../lib/firebase';
+import {
+  EncryptedKycVaultRecord,
+  getOrCreateVaultMasterSecrets,
+  loadAllEncryptedKycRecordsLocally,
+  saveEncryptedKycRecordLocally,
+  sealVerifiedKycRecord,
+  SensitiveKycPlaintext,
+  unsealKycRecord,
+} from '../lib/kycVault';
+import {
+  KycVerificationInput,
+  KycVerificationResult,
+  maskDocumentNumber,
+} from '../utils/kycVerificationEngine';
 import {
   countHotelRecords,
   deleteLocalDbCheckpoint,
@@ -134,6 +160,12 @@ export interface ConfirmBookingInput {
   children: number;
   selectedAddons: BookingAddon['id'][];
   specialRequests?: string;
+  citizenType?: 'indian' | 'international';
+  nationality?: string;
+  isoCountryCode?: string;
+  idProofType?: IdProofType;
+  maskedIdPreview?: string;
+  preVerifiedKyc?: boolean;
 }
 
 export interface FrontDeskReservationInput {
@@ -154,8 +186,11 @@ export interface FrontDeskReservationInput {
   phone: string;
   email: string;
   nationality: string;
+  citizenType?: 'indian' | 'international';
+  isoCountryCode?: string;
   idProofType: IdProofType;
   idProofNumber: string;
+  kycRecord?: EncryptedKycVaultRecord;
   companyName?: string;
   companyGstin?: string;
   vipTier: GuestVipTier;
@@ -240,11 +275,21 @@ interface AurestaContextValue {
   setActiveOperator: (staffId: string) => void;
   importPropertyBackup: (rawJson: string) => { ok: boolean; error?: string };
   initializeBlankHotel: (config: Partial<PropertyConfig>) => void;
-  // Front Office PMS
+  // Front Office PMS & Zero-Plaintext Encrypted KYC Vault
+  kycVaultRecords: EncryptedKycVaultRecord[];
+  sealGuestKycRecord: (params: {
+    bookingId: string;
+    roomNumber: string;
+    input: KycVerificationInput;
+    result: KycVerificationResult;
+    attachToRoom?: boolean;
+  }) => Promise<EncryptedKycVaultRecord>;
+  unsealGuestKycRecord: (recordId: string) => Promise<SensitiveKycPlaintext | null>;
+  markFrroFormCFiled: (recordId: string) => Promise<void>;
   createRoomBooking: (input: ConfirmBookingInput) => ConfirmedBookingResult | null;
   createFrontDeskReservation: (input: FrontDeskReservationInput) => ConfirmedBookingResult | null;
   updateRoomStatus: (roomNumber: string, status: RoomStatus) => void;
-  checkInRoom: (roomNumber: string) => void;
+  checkInRoom: (roomNumber: string, kycRecord?: EncryptedKycVaultRecord) => void;
   postCustomRoomCharge: (roomNumber: string, description: string, amount: number, gstRate: number) => void;
   recordRoomAdvance: (roomNumber: string, amount: number, paymentMode: PaymentMethod) => void;
   transferRoom: (fromRoomNumber: string, toRoomNumber: string) => boolean;
@@ -347,6 +392,10 @@ interface AurestaContextValue {
     notes: string,
     options?: { autoSettleOpenKots?: boolean }
   ) => NightAuditSnapshot;
+  // Precision Automation & Firebase Diagnostics
+  runSmartAutoPilot: () => AutomationExecutionSummary;
+  applyDynamicYieldRates: (deltaPct: number) => { message: string };
+  verifyFirebaseCloud: () => Promise<FirebaseConnectionReport>;
   // WhatsApp & Sync
   updateWhatsAppNumbers: (ownerPhone: string, receptionPhone: string) => void;
   toggleWhatsAppTrigger: (triggerId: AurestaState['whatsappConfig']['triggers'][number]['id']) => void;
@@ -463,6 +512,7 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
   const [lastCloudWriteCount, setLastCloudWriteCount] = useState<number>(0);
   const [remoteSyncBanner, setRemoteSyncBanner] = useState<string | null>(null);
   const [localCheckpoints, setLocalCheckpoints] = useState<LocalDbCheckpoint[]>([]);
+  const [kycVaultRecords, setKycVaultRecords] = useState<EncryptedKycVaultRecord[]>([]);
   const [localDbStats, setLocalDbStats] = useState<LocalDbStats>(() => ({
     engine: typeof window !== 'undefined' && 'indexedDB' in window ? 'IndexedDB + Local Mirror' : 'LocalStorage Fallback',
     dbName: 'AurestaOS_LocalServerlessDB',
@@ -534,12 +584,14 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
         } else if (!cancelled) {
           await saveStateToIndexedDb(activeState);
         }
-        const [diag, cps] = await Promise.all([
+        const [diag, cps, localKyc] = await Promise.all([
           getLocalDbDiagnostics(activeState),
           listLocalDbCheckpoints(),
+          loadAllEncryptedKycRecordsLocally(),
         ]);
         if (!cancelled) {
           setLocalCheckpoints(cps);
+          setKycVaultRecords(localKyc);
           setLocalDbStats({ ...diag, persistentGranted: diag.persistentGranted || persisted });
         }
       } catch {
@@ -551,6 +603,150 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
       cancelled = true;
     };
   }, []);
+
+  // Hydrate encrypted KYC records from Firestore kycVault when authenticated
+  useEffect(() => {
+    if (!authReady || !cloudUser?.uid || !cloudUser.emailVerified) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const cloudKyc = await fetchEncryptedKycVaultFromCloud(
+          latestStateRef.current.propertyConfig.propertyId
+        );
+        if (cancelled || cloudKyc.length === 0) return;
+        setKycVaultRecords((prev) => {
+          const map = new Map<string, EncryptedKycVaultRecord>();
+          for (const rec of [...cloudKyc, ...prev]) {
+            if (!map.has(rec.id)) map.set(rec.id, rec);
+          }
+          return Array.from(map.values()).sort(
+            (a, b) => Date.parse(b.verifiedAt) - Date.parse(a.verifiedAt)
+          );
+        });
+      } catch {
+        // Handled cleanly via local encrypted vault
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, cloudUser]);
+
+  const sealGuestKycRecord = async (params: {
+    bookingId: string;
+    roomNumber: string;
+    input: KycVerificationInput;
+    result: KycVerificationResult;
+    attachToRoom?: boolean;
+  }): Promise<EncryptedKycVaultRecord> => {
+    const secrets = await getOrCreateVaultMasterSecrets();
+    const record = await sealVerifiedKycRecord({
+      bookingId: params.bookingId,
+      roomNumber: params.roomNumber,
+      input: params.input,
+      result: params.result,
+      verifiedBy: activeOperator.fullName,
+      masterSecretHex: secrets.masterSecretHex,
+      pepperHex: secrets.pepperHex,
+    });
+
+    await saveEncryptedKycRecordLocally(record);
+    setKycVaultRecords((prev) => [record, ...prev.filter((r) => r.id !== record.id)]);
+
+    // Sync ciphertext envelope to isolated Firestore /kycVault subcollection when signed in
+    if (auth.currentUser?.uid && auth.currentUser.emailVerified) {
+      void saveEncryptedKycRecordToCloud(
+        latestStateRef.current.propertyConfig.propertyId,
+        record
+      ).catch(() => {
+        // Already safely encrypted in isolated IndexedDB vault
+      });
+    }
+
+    if (params.attachToRoom) {
+      commitState((prev) => ({
+        ...prev,
+        rooms: prev.rooms.map((r) =>
+          r.number === params.roomNumber && r.currentGuest
+            ? {
+                ...r,
+                currentGuest: {
+                  ...r.currentGuest,
+                  citizenType: record.citizenType,
+                  nationality: record.nationality,
+                  isoCountryCode: record.isoCountryCode,
+                  idProofType: record.documentType,
+                  idProofNumber: record.maskedNumber,
+                  kycStatus: 'verified',
+                  kycVaultRecordId: record.id,
+                  kycScore: record.verificationScore,
+                  kycVerifiedAt: record.verifiedAt,
+                  kycVerifiedBy: record.verifiedBy,
+                  documentExpiry: record.documentExpiry,
+                  visaCategory: record.visaCategory,
+                  visaExpiry: record.visaExpiry,
+                  portOfEntry: record.portOfEntry,
+                  frroStatus: record.frroStatus,
+                  mrzVerified: record.mrzVerified,
+                },
+              }
+            : r
+        ),
+        liveEvents: pushEvent(
+          prev.liveEvents,
+          'Front Desk',
+          `KYC Sealed (AES-256-GCM) · Room ${params.roomNumber}`,
+          `${record.guestName} · ${record.documentType} (${record.maskedNumber}) verified ${record.verificationScore}/100`
+        ),
+      }));
+    }
+
+    return record;
+  };
+
+  const unsealGuestKycRecord = async (recordId: string): Promise<SensitiveKycPlaintext | null> => {
+    const rec = kycVaultRecords.find((r) => r.id === recordId);
+    if (!rec) return null;
+    if (activeOperator.role !== 'GM / Owner' && activeOperator.role !== 'Front Office') {
+      return null;
+    }
+    const secrets = await getOrCreateVaultMasterSecrets();
+    return unsealKycRecord(rec, secrets.masterSecretHex);
+  };
+
+  const markFrroFormCFiled = async (recordId: string): Promise<void> => {
+    const existingRec = kycVaultRecords.find((r) => r.id === recordId);
+    if (!existingRec) return;
+    const updated: EncryptedKycVaultRecord = { ...existingRec, frroStatus: 'filed' };
+    await saveEncryptedKycRecordLocally(updated);
+    setKycVaultRecords((prev) => prev.map((r) => (r.id === recordId ? updated : r)));
+
+    if (auth.currentUser?.uid && auth.currentUser.emailVerified) {
+      void updateKycFrroStatusInCloud(
+        latestStateRef.current.propertyConfig.propertyId,
+        recordId,
+        'filed',
+        updated.status
+      ).catch(() => {
+        // Local encrypted state already updated
+      });
+    }
+
+    commitState((prev) => ({
+      ...prev,
+      rooms: prev.rooms.map((r) =>
+        r.currentGuest?.kycVaultRecordId === recordId
+          ? { ...r, currentGuest: { ...r.currentGuest, frroStatus: 'filed' } }
+          : r
+      ),
+      liveEvents: pushEvent(
+        prev.liveEvents,
+        'Front Desk',
+        `FRRO Form C Filed · Room ${existingRec.roomNumber}`,
+        `${existingRec.guestName} (${existingRec.nationality}) marked filed with FRRO`
+      ),
+    }));
+  };
 
   const refreshLocalDbDiagnostics = async () => {
     const [diag, cps] = await Promise.all([
@@ -575,18 +771,33 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
     return saved;
   };
 
+  const persistSnapshotLocally = (next: AurestaState) => {
+    latestStateRef.current = next;
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // storage quota fallback — IndexedDB handles multi-gigabyte storage cleanly
+    }
+    void saveStateToIndexedDb(next).then((res) => {
+      if (res.ok) {
+        setLocalDbStats((curr) => ({
+          ...curr,
+          ready: true,
+          totalRecords: countHotelRecords(next),
+          lastSavedAt: next.lastSyncedAt || res.savedAt,
+          estimatedUsageBytes: Math.max(curr.estimatedUsageBytes, res.sizeBytes),
+        }));
+      }
+    });
+  };
+
   const restoreLocalCheckpoint = (checkpointId: string): { ok: boolean; error?: string } => {
     const found = localCheckpoints.find((c) => c.id === checkpointId);
     if (!found) {
       return { ok: false, error: 'Checkpoint not found in local IndexedDB.' };
     }
     const merged = mergeWithInitialState(found.snapshot);
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
-    } catch {
-      // ignore
-    }
-    void saveStateToIndexedDb(merged);
+    persistSnapshotLocally(merged);
     setState(merged);
     channelRef.current?.postMessage({ type: 'STATE_SYNC', payload: merged });
     scheduleCloudPush(merged);
@@ -633,17 +844,16 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
           isRemoteUpdateRef.current = true;
           setState((prev) => {
             const merged = mergeWithInitialState({ ...prev, ...existingRemote });
+            latestStateRef.current = merged;
             syncedFingerprintsRef.current = computeStateModuleFingerprints(merged);
             dirtyModulesRef.current.clear();
             setPendingCloudModules(0);
-            try {
-              window.localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
-            } catch {
-              // ignore quota
-            }
+            persistSnapshotLocally(merged);
             return merged;
           });
-          isRemoteUpdateRef.current = false;
+          queueMicrotask(() => {
+            isRemoteUpdateRef.current = false;
+          });
         } else {
           cloudRevisionRef.current += 1;
           const res = await pushFullStateSnapshotToCloud(
@@ -660,19 +870,18 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
 
         if (cancelled) return;
         unsub = subscribePropertyCloudUpdates(activePropertyId, (patch, updatedByUid) => {
-          if (updatedByUid === cloudUid) return;
+          if (updatedByUid && updatedByUid === cloudUid) return;
           isRemoteUpdateRef.current = true;
           setState((prev) => {
             const merged = mergeWithInitialState({ ...prev, ...patch });
+            latestStateRef.current = merged;
             syncedFingerprintsRef.current = computeStateModuleFingerprints(merged);
-            try {
-              window.localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
-            } catch {
-              // ignore
-            }
+            persistSnapshotLocally(merged);
             return merged;
           });
-          isRemoteUpdateRef.current = false;
+          queueMicrotask(() => {
+            isRemoteUpdateRef.current = false;
+          });
           showSyncBanner('Live update received from another hotel desk via Firebase.');
         });
         setCloudSyncState('synced');
@@ -700,8 +909,9 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
         const data = event.data;
         if (!data || typeof data !== 'object') return;
         if (data.type === 'STATE_SYNC' && data.payload) {
-          isRemoteUpdateRef.current = true;
-          setState(mergeWithInitialState(data.payload as Partial<AurestaState>));
+          const merged = mergeWithInitialState(data.payload as Partial<AurestaState>);
+          latestStateRef.current = merged;
+          setState(merged);
           setSyncStatus('syncing');
           window.setTimeout(() => setSyncStatus('connected'), 450);
         } else if (data.type === 'PING') {
@@ -723,8 +933,9 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
     const onStorage = (e: StorageEvent) => {
       if (e.key === STORAGE_KEY && e.newValue) {
         try {
-          isRemoteUpdateRef.current = true;
-          setState(mergeWithInitialState(JSON.parse(e.newValue) as Partial<AurestaState>));
+          const merged = mergeWithInitialState(JSON.parse(e.newValue) as Partial<AurestaState>);
+          latestStateRef.current = merged;
+          setState(merged);
         } catch {
           // ignore malformed storage update
         }
@@ -921,7 +1132,7 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
       dirtyModulesRef.current.clear();
       setPendingCloudModules(0);
       setLastCloudLatencyMs(Math.max(1, Math.round(performance.now() - startedAt)));
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+      persistSnapshotLocally(merged);
       setState(merged);
       channelRef.current?.postMessage({ type: 'STATE_SYNC', payload: merged });
       setCloudSyncState('synced');
@@ -934,6 +1145,188 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
       setCloudError(message);
       return { ok: false, message };
     }
+  };
+
+  const verifyFirebaseCloud = async (): Promise<FirebaseConnectionReport> => {
+    const propId = latestStateRef.current.propertyConfig.propertyId || 'default-property';
+    return verifyFirebaseLiveConnection(propId);
+  };
+
+  const runSmartAutoPilot = (): AutomationExecutionSummary => {
+    const snapshot = latestStateRef.current;
+    const report = analyzeOperationalPrecision(snapshot);
+
+    const hkStaffNames = snapshot.staffMembers
+      .filter((s) => s.active && s.role === 'Housekeeping')
+      .map((s) => s.fullName);
+    const autoPOs = buildAutoReplenishmentPOs(snapshot, Date.now());
+    const readyKotIds = new Set(report.readyRoomKotsToPost.map((k) => k.id));
+    const roomKotsAmountPosted = report.unbilledRoomKotValue;
+    const newReqIds = new Set(report.newConciergeRequests.map((r) => r.id));
+
+    const summary: AutomationExecutionSummary = {
+      housekeepingDispatched: report.pendingDirtyRoomNumbers.length,
+      purchaseOrdersRaised: autoPOs.length,
+      roomKotsPosted: report.readyRoomKotsToPost.length,
+      roomKotsAmountPosted,
+      conciergeDispatched: report.newConciergeRequests.length,
+      totalActionsExecuted:
+        report.pendingDirtyRoomNumbers.length +
+        autoPOs.length +
+        report.readyRoomKotsToPost.length +
+        report.newConciergeRequests.length,
+      summaryLine: '',
+    };
+
+    const parts: string[] = [];
+    if (summary.housekeepingDispatched > 0) {
+      parts.push(`${summary.housekeepingDispatched} dirty room(s) dispatched`);
+    }
+    if (summary.purchaseOrdersRaised > 0) {
+      parts.push(`${summary.purchaseOrdersRaised} low-stock PO(s) raised`);
+    }
+    if (summary.roomKotsPosted > 0) {
+      parts.push(`${summary.roomKotsPosted} room KOT(s) posted to folios`);
+    }
+    if (summary.conciergeDispatched > 0) {
+      parts.push(`${summary.conciergeDispatched} QR request(s) assigned`);
+    }
+    summary.summaryLine =
+      parts.length > 0
+        ? `Auto-Pilot executed: ${parts.join(' · ')}.`
+        : 'All departments are already balanced — zero pending automations.';
+
+    if (summary.totalActionsExecuted === 0) {
+      return summary;
+    }
+
+    commitState((prev) => {
+      // 1. Dispatch all dirty rooms to least-loaded HK attendants (In Progress)
+      const nextHk = [...prev.housekeeping];
+      for (const roomNo of report.pendingDirtyRoomNumbers) {
+        const assignedAttendant = pickBalancedAttendant(nextHk, hkStaffNames);
+        const existingIdx = nextHk.findIndex((h) => h.roomNumber === roomNo);
+        if (existingIdx >= 0) {
+          nextHk[existingIdx] = {
+            ...nextHk[existingIdx],
+            attendant: assignedAttendant,
+            cleanState: 'In Progress',
+            priority: 'High VIP',
+            notes: `Auto-dispatched to ${assignedAttendant} at ${nowTimeLabel()}`,
+          };
+        } else {
+          nextHk.push({
+            roomNumber: roomNo,
+            attendant: assignedAttendant,
+            priority: 'High VIP',
+            cleanState: 'In Progress',
+            linenChanged: false,
+            minibarChecked: false,
+            amenitiesRestocked: false,
+            lastCleanedAt: nowTimeLabel(),
+            notes: `Auto-dispatched to ${assignedAttendant}`,
+          });
+        }
+      }
+
+      // 2. Auto-post ready/served room KOTs directly to their occupied room folios with exact 5% GST
+      const kotsByRoom = new Map<string, KOTTicket[]>();
+      for (const kot of report.readyRoomKotsToPost) {
+        const list = kotsByRoom.get(kot.targetId) ?? [];
+        list.push(kot);
+        kotsByRoom.set(kot.targetId, list);
+      }
+      const nextRooms = prev.rooms.map((room) => {
+        const roomKots = kotsByRoom.get(room.number);
+        if (!roomKots || !room.currentGuest) return room;
+        const addedCharges: FolioCharge[] = roomKots.map((kot) => {
+          const taxable = Math.max(0, kot.subtotal - (kot.discountAmount ?? 0));
+          return {
+            id: `fc-auto-kot-${kot.id}`,
+            date: prev.businessDate,
+            description: `Auto-Posted ${kot.kotNumber} (${kot.orderSource ?? 'In-Room Dining'})`,
+            category: 'fnb',
+            amount: taxable,
+            gstRate: 5,
+            gstAmount: kot.gstAmount,
+            total: kot.total,
+          };
+        });
+        return {
+          ...room,
+          folioCharges: [...room.folioCharges, ...addedCharges],
+        };
+      });
+
+      const nextKots = prev.kots.map((k) =>
+        readyKotIds.has(k.id)
+          ? { ...k, status: 'served' as const, settled: true, paymentMethod: 'Room Folio' as const }
+          : k
+      );
+
+      // 3. Auto-assign new QR Concierge requests to balanced department staff
+      const nextConcierge = prev.conciergeRequests.map((req) => {
+        if (!newReqIds.has(req.id)) return req;
+        const route = resolveConciergeDispatchRoute(req.category);
+        const assigned =
+          route.department === 'Housekeeping'
+            ? pickBalancedAttendant(nextHk, hkStaffNames)
+            : route.assignedTo;
+        return {
+          ...req,
+          department: route.department,
+          assignedTo: assigned,
+          status: 'Dispatched' as const,
+        };
+      });
+
+      // 4. Append Auto-Generated Approved Purchase Orders
+      const nextPos = [...autoPOs, ...prev.purchaseOrders];
+
+      return {
+        ...prev,
+        rooms: nextRooms,
+        housekeeping: nextHk,
+        kots: nextKots,
+        conciergeRequests: nextConcierge,
+        purchaseOrders: nextPos,
+        liveEvents: pushEvent(
+          prev.liveEvents,
+          'Front Desk',
+          'Smart Auto-Pilot Completed',
+          summary.summaryLine,
+          summary.roomKotsAmountPosted > 0 ? summary.roomKotsAmountPosted : undefined
+        ),
+      };
+    });
+
+    return summary;
+  };
+
+  const applyDynamicYieldRates = (deltaPct: number): { message: string } => {
+    if (!Number.isFinite(deltaPct) || deltaPct === 0) {
+      return { message: 'Rates are already at optimal parity (0% change).' };
+    }
+    const directionLabel = deltaPct > 0 ? `+${deltaPct}% Surge` : `${deltaPct}% Booster`;
+    const categoryCount = latestStateRef.current.roomCategories.length;
+    const message = `Dynamic Yield Applied (${directionLabel}): updated BAR across ${categoryCount} suite categories (rounded to ₹50) and synced active OTA channels.`;
+    commitState((prev) => {
+      const nextCategories = applyDynamicYieldMultiplier(prev.roomCategories, deltaPct);
+      return {
+        ...prev,
+        roomCategories: nextCategories,
+        channels: prev.channels.map((ch) =>
+          ch.active && !ch.stopSell ? { ...ch, lastSync: nowTimeLabel() } : ch
+        ),
+        liveEvents: pushEvent(
+          prev.liveEvents,
+          'Channels',
+          `Dynamic Yield Applied (${directionLabel})`,
+          message
+        ),
+      };
+    });
+    return { message };
   };
 
   const pushEvent = (
@@ -1110,7 +1503,12 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
                 guestName: input.guestName.trim(),
                 phone: input.phone.trim(),
                 email: input.email.trim(),
-                nationality: 'Indian',
+                nationality: input.nationality || 'Indian',
+                citizenType: input.citizenType ?? 'indian',
+                isoCountryCode: input.isoCountryCode ?? (input.citizenType === 'international' ? 'OTH' : 'IND'),
+                idProofType: input.idProofType,
+                idProofNumber: input.maskedIdPreview,
+                kycStatus: 'pending',
                 bookingSource: 'Hotel Website',
                 mealPlan: 'EP',
                 vipTier: 'Standard',
@@ -1131,6 +1529,9 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
         fullName: input.guestName.trim(),
         phone: input.phone.trim(),
         email: input.email.trim(),
+        nationality: input.nationality || 'Indian',
+        idProofType: input.idProofType,
+        idProofNumber: input.maskedIdPreview,
         spendDelta: calc.grandTotal,
         visitDate: input.checkIn,
         preferences: input.specialRequests,
@@ -1210,6 +1611,13 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
             ]
           : [];
 
+      // Zero-plaintext guarantee: operational state & localStorage ONLY ever receive masked previews
+      const safeMaskedId =
+        input.kycRecord?.maskedNumber ||
+        (input.idProofNumber.trim()
+          ? maskDocumentNumber(input.idProofType, input.idProofNumber)
+          : 'Pending Verification');
+
       return {
         ...prev,
         bookingSequence: prev.bookingSequence + 1,
@@ -1224,9 +1632,28 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
                   guestName: input.guestName.trim(),
                   phone: input.phone.trim(),
                   email: input.email.trim(),
-                  nationality: input.nationality.trim() || 'Indian',
-                  idProofType: input.idProofType,
-                  idProofNumber: input.idProofNumber.trim(),
+                  nationality: input.kycRecord?.nationality || input.nationality.trim() || 'Indian',
+                  citizenType:
+                    input.kycRecord?.citizenType ||
+                    input.citizenType ||
+                    (input.nationality.trim().toLowerCase() === 'indian' ? 'indian' : 'international'),
+                  isoCountryCode:
+                    input.kycRecord?.isoCountryCode ||
+                    input.isoCountryCode ||
+                    (input.citizenType === 'international' ? 'OTH' : 'IND'),
+                  idProofType: input.kycRecord?.documentType || input.idProofType,
+                  idProofNumber: safeMaskedId,
+                  kycStatus: input.kycRecord ? 'verified' : 'pending',
+                  kycVaultRecordId: input.kycRecord?.id,
+                  kycScore: input.kycRecord?.verificationScore,
+                  kycVerifiedAt: input.kycRecord?.verifiedAt,
+                  kycVerifiedBy: input.kycRecord?.verifiedBy,
+                  documentExpiry: input.kycRecord?.documentExpiry,
+                  visaCategory: input.kycRecord?.visaCategory,
+                  visaExpiry: input.kycRecord?.visaExpiry,
+                  portOfEntry: input.kycRecord?.portOfEntry,
+                  frroStatus: input.kycRecord?.frroStatus,
+                  mrzVerified: input.kycRecord?.mrzVerified,
                   bookingSource: input.bookingSource,
                   mealPlan: input.mealPlan,
                   companyName: input.companyName?.trim(),
@@ -1251,9 +1678,9 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
           fullName: input.guestName.trim(),
           phone: input.phone.trim(),
           email: input.email.trim(),
-          nationality: input.nationality,
-          idProofType: input.idProofType,
-          idProofNumber: input.idProofNumber,
+          nationality: input.kycRecord?.nationality || input.nationality,
+          idProofType: input.kycRecord?.documentType || input.idProofType,
+          idProofNumber: safeMaskedId,
           vipTier: input.vipTier,
           companyName: input.companyName,
           companyGstin: input.companyGstin?.toUpperCase(),
@@ -1266,7 +1693,7 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
           prev.liveEvents,
           'Front Desk',
           `${input.mode === 'walkin' ? 'Walk-In Check-In' : 'Reservation'} ${bookingId}`,
-          `${input.salutation} ${input.guestName.trim()} · Room ${input.roomNumber} (${input.mealPlan} · ${input.bookingSource})`,
+          `${input.salutation} ${input.guestName.trim()} · Room ${input.roomNumber} (${input.mealPlan} · ${input.kycRecord ? `KYC ${input.kycRecord.maskedNumber}` : input.bookingSource})`,
           grandTotal
         ),
       };
@@ -1320,7 +1747,7 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
     }));
   };
 
-  const checkInRoom = (roomNumber: string) => {
+  const checkInRoom = (roomNumber: string, kycRecord?: EncryptedKycVaultRecord) => {
     commitState((prev) => {
       const target = prev.rooms.find((r) => r.number === roomNumber);
       return {
@@ -1331,7 +1758,30 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
                 ...r,
                 status: 'occupied',
                 currentGuest: r.currentGuest
-                  ? { ...r.currentGuest, checkedInAt: `Today, ${nowTimeLabel()}` }
+                  ? {
+                      ...r.currentGuest,
+                      ...(kycRecord
+                        ? {
+                            citizenType: kycRecord.citizenType,
+                            nationality: kycRecord.nationality,
+                            isoCountryCode: kycRecord.isoCountryCode,
+                            idProofType: kycRecord.documentType,
+                            idProofNumber: kycRecord.maskedNumber,
+                            kycStatus: 'verified' as const,
+                            kycVaultRecordId: kycRecord.id,
+                            kycScore: kycRecord.verificationScore,
+                            kycVerifiedAt: kycRecord.verifiedAt,
+                            kycVerifiedBy: kycRecord.verifiedBy,
+                            documentExpiry: kycRecord.documentExpiry,
+                            visaCategory: kycRecord.visaCategory,
+                            visaExpiry: kycRecord.visaExpiry,
+                            portOfEntry: kycRecord.portOfEntry,
+                            frroStatus: kycRecord.frroStatus,
+                            mrzVerified: kycRecord.mrzVerified,
+                          }
+                        : {}),
+                      checkedInAt: `Today, ${nowTimeLabel()}`,
+                    }
                   : undefined,
               }
             : r
@@ -1339,8 +1789,8 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
         liveEvents: pushEvent(
           prev.liveEvents,
           'Front Desk',
-          `Room ${roomNumber} Checked In`,
-          `${target?.currentGuest?.guestName ?? 'Guest'} arrived and keys issued`
+          `Room ${roomNumber} Checked In${kycRecord ? ' (KYC Verified)' : ''}`,
+          `${target?.currentGuest?.guestName ?? 'Guest'} onboarded${kycRecord ? ` · ${kycRecord.documentType} ${kycRecord.maskedNumber} sealed in AES-256-GCM vault` : ' and keys issued'}`
         ),
       };
     });
@@ -3126,11 +3576,11 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
   const importPropertyBackup = (rawJson: string): { ok: boolean; error?: string } => {
     try {
       const parsed = JSON.parse(rawJson) as Partial<AurestaState>;
-      if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.rooms)) {
+      if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.rooms) || parsed.rooms.length === 0) {
         return { ok: false, error: 'Invalid backup file: missing hotel rooms array.' };
       }
       const hydrated = mergeWithInitialState(parsed);
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(hydrated));
+      persistSnapshotLocally(hydrated);
       setState(hydrated);
       channelRef.current?.postMessage({ type: 'STATE_SYNC', payload: hydrated });
       scheduleCloudPush(hydrated);
@@ -3142,7 +3592,7 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
 
   const initializeBlankHotel = (config: Partial<PropertyConfig>) => {
     const fresh = createBlankClientHotelState(config);
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
+    persistSnapshotLocally(fresh);
     setState(fresh);
     channelRef.current?.postMessage({ type: 'STATE_SYNC', payload: fresh });
     scheduleCloudPush(fresh);
@@ -3195,7 +3645,7 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
 
   const resetDemoData = () => {
     const fresh = createInitialAurestaState();
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
+    persistSnapshotLocally(fresh);
     setState(fresh);
     channelRef.current?.postMessage({ type: 'STATE_SYNC', payload: fresh });
     scheduleCloudPush(fresh);
@@ -3247,6 +3697,10 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
         setActiveOperator,
         importPropertyBackup,
         initializeBlankHotel,
+        kycVaultRecords,
+        sealGuestKycRecord,
+        unsealGuestKycRecord,
+        markFrroFormCFiled,
         createRoomBooking,
         createFrontDeskReservation,
         updateRoomStatus,
@@ -3286,6 +3740,9 @@ export function AurestaProvider({ children }: { children: React.ReactNode }) {
         addLedgerEntry,
         closeCashierShift,
         runNightAudit,
+        runSmartAutoPilot,
+        applyDynamicYieldRates,
+        verifyFirebaseCloud,
         updateWhatsAppNumbers,
         toggleWhatsAppTrigger,
         broadcastSyncPing,

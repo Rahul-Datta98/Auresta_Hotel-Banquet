@@ -1,6 +1,16 @@
 import React, { useMemo, useState } from 'react';
-import { Check, MessageCircle, ShieldCheck, X } from 'lucide-react';
-import { BookingAddon, RoomCategory } from '../../types/hotel';
+import {
+  AlertCircle,
+  Check,
+  CheckCircle2,
+  Globe,
+  IdCard,
+  Lock,
+  MessageCircle,
+  ShieldCheck,
+  X,
+} from 'lucide-react';
+import { BookingAddon, IdProofType, RoomCategory } from '../../types/hotel';
 import { ConfirmedBookingResult, useAurestaStore } from '../../store/useAurestaStore';
 import {
   BOOKING_ADDONS,
@@ -9,6 +19,12 @@ import {
   formatBookingWhatsAppMessage,
   formatINR,
 } from '../../utils/hotelLogic';
+import {
+  CitizenCategory,
+  INTERNATIONAL_COUNTRIES,
+  KycVerificationResult,
+  verifyGuestIdentity,
+} from '../../utils/kycVerificationEngine';
 import { AurestaCrest, ImageWithFallback } from '../AurestaLogo';
 
 interface BookingDrawerProps {
@@ -30,7 +46,7 @@ export function BookingDrawer({
   onClose,
   onSwitchToOS,
 }: BookingDrawerProps) {
-  const { createRoomBooking, openWhatsAppModal } = useAurestaStore();
+  const { state, createRoomBooking, openWhatsAppModal } = useAurestaStore();
   const [localCheckIn, setLocalCheckIn] = useState(checkIn);
   const [localCheckOut, setLocalCheckOut] = useState(checkOut);
   const [selectedAddons, setSelectedAddons] = useState<BookingAddon['id'][]>([]);
@@ -38,6 +54,13 @@ export function BookingDrawer({
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [specialRequests, setSpecialRequests] = useState('');
+  const [citizenType, setCitizenType] = useState<CitizenCategory>('indian');
+  const [isoCountryCode, setIsoCountryCode] = useState('USA');
+  const [idProofType, setIdProofType] = useState<IdProofType>('Aadhaar Card');
+  const [idDocNumber, setIdDocNumber] = useState('');
+  const [passportExpiry, setPassportExpiry] = useState('');
+  const [guestDob, setGuestDob] = useState('');
+  const [preCheckResult, setPreCheckResult] = useState<KycVerificationResult | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [confirmed, setConfirmed] = useState<ConfirmedBookingResult | null>(null);
 
@@ -59,6 +82,38 @@ export function BookingDrawer({
     );
   };
 
+  const runPreArrivalIdCheck = (): KycVerificationResult | null => {
+    if (!idDocNumber.trim()) {
+      setPreCheckResult(null);
+      return null;
+    }
+    const countryMeta = INTERNATIONAL_COUNTRIES.find((c) => c.code === isoCountryCode);
+    const res = verifyGuestIdentity({
+      citizenType,
+      guestName: guestName.trim() || 'Guest',
+      nationality: citizenType === 'indian' ? 'Indian' : countryMeta?.name ?? 'Foreign National',
+      isoCountryCode: citizenType === 'indian' ? 'IND' : isoCountryCode,
+      dateOfBirth: guestDob || undefined,
+      documentType: citizenType === 'international' ? 'Passport' : idProofType,
+      documentNumber: idDocNumber,
+      documentExpiry: passportExpiry || undefined,
+      visaCategory:
+        citizenType === 'international'
+          ? countryMeta?.visaExempt
+            ? 'Nepal / Bhutan Treaty (Visa-Exempt)'
+            : 'Tourist e-Visa'
+          : undefined,
+      // Pre-arrival guest check skips Visa number/Port of Entry until reception FRRO check-in
+      visaNumber: citizenType === 'international' ? 'PREARRIVAL' : undefined,
+      visaExpiry: citizenType === 'international' ? passportExpiry || undefined : undefined,
+      portOfEntry: citizenType === 'international' ? 'Pre-Arrival Pending' : undefined,
+      businessDate: state.businessDate,
+      checkOutDate: localCheckOut,
+    });
+    setPreCheckResult(res);
+    return res;
+  };
+
   const handleConfirm = (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
@@ -68,8 +123,13 @@ export function BookingDrawer({
       return;
     }
     const phoneDigits = phone.replace(/\D/g, '');
-    if (phoneDigits.length < 10) {
-      setFormError('Please provide a valid 10-digit mobile number for instant confirmation.');
+    const minDigits = citizenType === 'international' ? 7 : 10;
+    if (phoneDigits.length < minDigits) {
+      setFormError(
+        citizenType === 'international'
+          ? 'Please provide a valid international phone number (with country code).'
+          : 'Please provide a valid 10-digit mobile number for instant confirmation.'
+      );
       return;
     }
     if (!email.includes('@') || !email.includes('.')) {
@@ -77,6 +137,23 @@ export function BookingDrawer({
       return;
     }
 
+    let verifiedPreview: string | undefined;
+    let isPreVerified = false;
+    if (idDocNumber.trim()) {
+      const check = runPreArrivalIdCheck();
+      if (check && !check.passed) {
+        setFormError(
+          `Pre-Arrival ID Check failed: ${check.blockingErrors[0] ?? 'Please check your ID / Passport details or leave blank to verify at Front Desk.'}`
+        );
+        return;
+      }
+      if (check?.passed) {
+        verifiedPreview = check.maskedNumber;
+        isPreVerified = true;
+      }
+    }
+
+    const countryMeta = INTERNATIONAL_COUNTRIES.find((c) => c.code === isoCountryCode);
     const result = createRoomBooking({
       categoryId: category.id,
       guestName,
@@ -88,6 +165,12 @@ export function BookingDrawer({
       children: childrenCount,
       selectedAddons,
       specialRequests,
+      citizenType,
+      nationality: citizenType === 'indian' ? 'Indian' : countryMeta?.name ?? 'Foreign National',
+      isoCountryCode: citizenType === 'indian' ? 'IND' : isoCountryCode,
+      idProofType: citizenType === 'international' ? 'Passport' : idProofType,
+      maskedIdPreview: verifiedPreview,
+      preVerifiedKyc: isPreVerified,
     });
 
     if (!result) {
@@ -380,6 +463,200 @@ export function BookingDrawer({
                     onChange={(e) => setSpecialRequests(e.target.value)}
                     className="w-full px-3.5 py-2.5 bg-white border border-[#181715]/15 text-sm focus:outline-none focus:border-[#C8A24A]"
                   />
+                </div>
+
+                {/* Express Pre-Arrival Identity Verification (Indian ID / International Passport) */}
+                <div className="p-4 bg-white border border-[#C8A24A]/35 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <Lock className="w-3.5 h-3.5 text-[#A88332]" />
+                      <span className="text-[11px] uppercase tracking-[0.15em] font-semibold text-[#181715]">
+                        Guest Citizenship &amp; Express Pre-Arrival ID Check
+                      </span>
+                    </div>
+                    <div className="inline-flex border border-[#181715]/15 bg-[#F8F5F0] p-0.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCitizenType('indian');
+                          setIdProofType('Aadhaar Card');
+                          setIdDocNumber('');
+                          setPreCheckResult(null);
+                        }}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] transition-colors ${
+                          citizenType === 'indian'
+                            ? 'bg-[#0A0A0B] text-[#F8F5F0] font-medium'
+                            : 'text-[#66625B] hover:text-[#181715]'
+                        }`}
+                      >
+                        <IdCard className="w-3 h-3" />
+                        Indian Citizen
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCitizenType('international');
+                          setIdProofType('Passport');
+                          setIdDocNumber('');
+                          setPreCheckResult(null);
+                        }}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] transition-colors ${
+                          citizenType === 'international'
+                            ? 'bg-[#0A0A0B] text-[#F8F5F0] font-medium'
+                            : 'text-[#66625B] hover:text-[#181715]'
+                        }`}
+                      >
+                        <Globe className="w-3 h-3" />
+                        International Guest
+                      </button>
+                    </div>
+                  </div>
+
+                  {citizenType === 'indian' ? (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] text-[#66625B] mb-1">
+                          Indian Government ID (Optional Pre-Check)
+                        </label>
+                        <select
+                          aria-label="Booking Indian ID Type"
+                          value={idProofType}
+                          onChange={(e) => {
+                            setIdProofType(e.target.value as IdProofType);
+                            setPreCheckResult(null);
+                          }}
+                          className="w-full px-3 py-2 bg-[#F8F5F0] border border-[#181715]/15 text-xs focus:outline-none focus:border-[#C8A24A]"
+                        >
+                          <option value="Aadhaar Card">Aadhaar Card (12-digit)</option>
+                          <option value="PAN Card">PAN Card</option>
+                          <option value="Passport">Indian Passport</option>
+                          <option value="Driving License">Driving License</option>
+                          <option value="Voter ID">Voter ID (EPIC)</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[11px] text-[#66625B] mb-1">
+                          ID Number (Only Masked Preview Saved)
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="Leave blank to verify at Front Desk"
+                          value={idDocNumber}
+                          onChange={(e) => {
+                            setIdDocNumber(e.target.value);
+                            setPreCheckResult(null);
+                          }}
+                          className="w-full px-3 py-2 bg-[#F8F5F0] border border-[#181715]/15 text-xs font-mono focus:outline-none focus:border-[#C8A24A]"
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-[11px] text-[#66625B] mb-1">
+                            Nationality / Country
+                          </label>
+                          <select
+                            aria-label="Booking Foreign Country"
+                            value={isoCountryCode}
+                            onChange={(e) => {
+                              setIsoCountryCode(e.target.value);
+                              setPreCheckResult(null);
+                            }}
+                            className="w-full px-3 py-2 bg-[#F8F5F0] border border-[#181715]/15 text-xs focus:outline-none focus:border-[#C8A24A]"
+                          >
+                            {INTERNATIONAL_COUNTRIES.map((c) => (
+                              <option key={c.code} value={c.code}>
+                                {c.name} ({c.code})
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-[11px] text-[#66625B] mb-1">
+                            Foreign Passport Number (Opt. Pre-Check)
+                          </label>
+                          <input
+                            type="text"
+                            placeholder="e.g. 538910472"
+                            value={idDocNumber}
+                            onChange={(e) => {
+                              setIdDocNumber(e.target.value.toUpperCase());
+                              setPreCheckResult(null);
+                            }}
+                            className="w-full px-3 py-2 bg-[#F8F5F0] border border-[#181715]/15 text-xs font-mono uppercase focus:outline-none focus:border-[#C8A24A]"
+                          />
+                        </div>
+                      </div>
+                      {idDocNumber.trim() && (
+                        <div className="grid grid-cols-2 gap-3">
+                          <div>
+                            <label className="block text-[11px] text-[#66625B] mb-1">
+                              Passport Expiry *
+                            </label>
+                            <input
+                              type="date"
+                              value={passportExpiry}
+                              onChange={(e) => {
+                                setPassportExpiry(e.target.value);
+                                setPreCheckResult(null);
+                              }}
+                              className="w-full px-3 py-1.5 bg-[#F8F5F0] border border-[#181715]/15 text-xs font-mono"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] text-[#66625B] mb-1">
+                              Date of Birth *
+                            </label>
+                            <input
+                              type="date"
+                              value={guestDob}
+                              onChange={(e) => {
+                                setGuestDob(e.target.value);
+                                setPreCheckResult(null);
+                              }}
+                              className="w-full px-3 py-1.5 bg-[#F8F5F0] border border-[#181715]/15 text-xs font-mono"
+                            />
+                          </div>
+                        </div>
+                      )}
+                      <p className="text-[11px] text-[#66625B]">
+                        Original Foreign Passport &amp; Indian Visa / OCI will be verified at reception for mandatory FRRO Form C compliance.
+                      </p>
+                    </div>
+                  )}
+
+                  {idDocNumber.trim() && (
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={runPreArrivalIdCheck}
+                        className="px-3 py-1.5 bg-[#181715] text-[#F8F5F0] text-[11px] uppercase tracking-[0.14em] hover:bg-[#C8A24A] hover:text-[#0A0A0B] transition-colors"
+                      >
+                        Verify ID Format Now
+                      </button>
+                      {preCheckResult && (
+                        <span
+                          className={`inline-flex items-center gap-1 text-[11px] font-medium ${
+                            preCheckResult.passed ? 'text-emerald-700' : 'text-red-700'
+                          }`}
+                        >
+                          {preCheckResult.passed ? (
+                            <>
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              Pre-Verified ({preCheckResult.maskedNumber})
+                            </>
+                          ) : (
+                            <>
+                              <AlertCircle className="w-3.5 h-3.5" />
+                              {preCheckResult.blockingErrors[0]}
+                            </>
+                          )}
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
 

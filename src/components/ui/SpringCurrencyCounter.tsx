@@ -43,8 +43,8 @@ export function SpringCurrencyCounter({
   prefix = '',
   className = '',
   showDelta = false,
-  highlightOnIncrease = 'text-[#F0D999]',
-  highlightOnDecrease = 'text-emerald-400',
+  highlightOnIncrease = 'text-amber-700',
+  highlightOnDecrease = 'text-emerald-700',
   testId,
   animateFromZero = false,
 }: SpringCurrencyCounterProps) {
@@ -140,7 +140,7 @@ export function SpringCurrencyCounter({
             exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -8, scale: 0.92 }}
             transition={{ type: 'spring', stiffness: 420, damping: 24 }}
             className={`font-mono text-[11px] font-semibold tracking-tight whitespace-nowrap ${
-              deltaState.direction === 'down' ? 'text-emerald-400' : 'text-[#E6CA7E]'
+              deltaState.direction === 'down' ? 'text-emerald-700' : 'text-amber-700'
             }`}
           >
             {deltaState.label}
@@ -216,44 +216,44 @@ export function SettlementReceiptBanner({
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -8, scale: 0.98 }}
           transition={{ type: 'spring', stiffness: 360, damping: 26 }}
-          className="bg-emerald-950/55 border border-emerald-500/45 px-4 py-3.5 flex flex-wrap items-center justify-between gap-3 text-xs text-emerald-100 shadow-[0_14px_34px_rgba(0,0,0,0.45)]"
+          className="bg-emerald-50 border border-emerald-300 px-4 py-3.5 flex flex-wrap items-center justify-between gap-3 text-xs text-emerald-950 shadow-sm"
         >
           <div className="flex items-center gap-3 min-w-0">
             <motion.div
               initial={reducedMotion ? false : { scale: 0.4, rotate: -25 }}
               animate={{ scale: 1, rotate: 0 }}
               transition={{ type: 'spring', stiffness: 460, damping: 18, delay: 0.05 }}
-              className="w-8 h-8 shrink-0 bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-emerald-300"
+              className="w-8 h-8 shrink-0 bg-emerald-100 border border-emerald-300 flex items-center justify-center text-emerald-800"
             >
               <CheckCircle2 className="w-4 h-4" />
             </motion.div>
             <div className="min-w-0">
-              <p className="font-semibold text-emerald-200 flex flex-wrap items-center gap-2">
+              <p className="font-semibold text-emerald-950 flex flex-wrap items-center gap-2">
                 <span>{title}</span>
                 {reference && (
-                  <span className="font-mono text-[11px] text-[#E6CA7E]">{reference}</span>
+                  <span className="font-mono text-[11px] text-[#09090B]">{reference}</span>
                 )}
               </p>
-              <p className="text-[11px] text-emerald-200/75 truncate">{subtitle}</p>
+              <p className="text-[11px] text-emerald-800 truncate">{subtitle}</p>
             </div>
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
             <div className="text-right">
-              <p className="text-[10px] uppercase tracking-[0.16em] text-emerald-300/75">
+              <p className="text-[10px] uppercase tracking-[0.16em] text-emerald-800">
                 Settled Total
               </p>
               <SpringCurrencyCounter
                 value={amount}
                 animateFromZero
-                className="font-mono text-base font-semibold text-emerald-300"
+                className="font-mono text-base font-bold text-emerald-900"
               />
             </div>
             <button
               type="button"
               onClick={onDismiss}
               aria-label="Dismiss settlement confirmation"
-              className="p-1.5 text-emerald-200/60 hover:text-white transition-colors"
+              className="p-1.5 text-emerald-700 hover:text-emerald-950 transition-colors"
             >
               <X className="w-3.5 h-3.5" />
             </button>

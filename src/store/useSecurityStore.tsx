@@ -170,6 +170,14 @@ interface SecurityContextValue {
   }>;
   simulateSecurityProbe: () => Promise<void>;
   clearRuntimeErrors: () => void;
+  recordSecurityAuditEvent: (input: {
+    type: SecurityEventType;
+    severity: SecuritySeverity;
+    actor?: string;
+    scope?: SecurityEvent['scope'];
+    summary: string;
+    details?: string;
+  }) => Promise<void>;
 }
 
 const SecurityContext = createContext<SecurityContextValue | null>(null);
@@ -194,34 +202,55 @@ export const SecurityProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      let loaded = await loadSecurityVault();
-      if (cancelled) return;
+      try {
+        let loaded = await loadSecurityVault();
+        if (cancelled) return;
 
-      const hasActiveAdmin = loaded.credentials.some(
-        (c) => c.role === 'GM / Owner' && c.active
-      );
-      if (!hasActiveAdmin) {
-        const tempCred = await createTemporaryDemoCredential();
-        const initEvent = await createChainedSecurityEvent(loaded.events, {
-          type: 'VAULT_INITIALIZED',
-          severity: 'warning',
-          actor: tempCred.username,
-          scope: 'admin',
-          summary:
-            'Temporary staging admin initialized (PBKDF2-SHA-256) — replace ID & password before client handover',
-        });
-        loaded = {
-          ...loaded,
-          credentials: [tempCred, ...loaded.credentials],
-          events: trimSecurityEvents([initEvent, ...loaded.events]),
-        };
-        await saveSecurityVault(loaded);
+        const hasActiveAdmin = loaded.credentials.some(
+          (c) => c.role === 'GM / Owner' && c.active
+        );
+        if (!hasActiveAdmin) {
+          const tempCred = await createTemporaryDemoCredential();
+          const initEvent = await createChainedSecurityEvent(loaded.events, {
+            type: 'VAULT_INITIALIZED',
+            severity: 'warning',
+            actor: tempCred.username,
+            scope: 'admin',
+            summary:
+              'Temporary staging admin initialized (PBKDF2-SHA-256) — replace ID & password before client handover',
+          });
+          loaded = {
+            ...loaded,
+            credentials: [tempCred, ...loaded.credentials],
+            events: trimSecurityEvents([initEvent, ...loaded.events]),
+          };
+          await saveSecurityVault(loaded);
+        }
+
+        if (cancelled) return;
+        vaultRef.current = loaded;
+        setVault(loaded);
+      } catch (err) {
+        if (!cancelled) {
+          const fallback = createEmptySecurityVault();
+          vaultRef.current = fallback;
+          setVault(fallback);
+          const bootEntry: RuntimeErrorEntry = {
+            id: `vault-init-${Date.now()}`,
+            timestamp: new Date().toISOString(),
+            source: 'unhandledrejection',
+            message:
+              err instanceof Error
+                ? `Security vault boot fallback: ${err.message}`
+                : 'Security vault initialized in memory-only fallback.',
+          };
+          setRuntimeErrors((prev) => [bootEntry, ...prev].slice(0, 40));
+        }
+      } finally {
+        if (!cancelled) {
+          setVaultReady(true);
+        }
       }
-
-      if (cancelled) return;
-      vaultRef.current = loaded;
-      setVault(loaded);
-      setVaultReady(true);
     })();
     return () => {
       cancelled = true;
@@ -1559,6 +1588,28 @@ export const SecurityProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const clearRuntimeErrors = useCallback(() => setRuntimeErrors([]), []);
 
+  const recordSecurityAuditEvent = useCallback(
+    async (input: {
+      type: SecurityEventType;
+      severity: SecuritySeverity;
+      actor?: string;
+      scope?: SecurityEvent['scope'];
+      summary: string;
+      details?: string;
+    }) => {
+      const next = await appendEventToVault(vaultRef.current, {
+        type: input.type,
+        severity: input.severity,
+        actor: input.actor || session?.displayName || 'Front Office',
+        scope: input.scope || 'staff',
+        summary: input.summary,
+        details: input.details,
+      });
+      await commitVault(next);
+    },
+    [appendEventToVault, commitVault, session?.displayName]
+  );
+
   const value = useMemo<SecurityContextValue>(
     () => ({
       vaultReady,
@@ -1600,6 +1651,7 @@ export const SecurityProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       verifySecurityLedger,
       simulateSecurityProbe,
       clearRuntimeErrors,
+      recordSecurityAuditEvent,
     }),
     [
       vaultReady,
@@ -1641,6 +1693,7 @@ export const SecurityProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       verifySecurityLedger,
       simulateSecurityProbe,
       clearRuntimeErrors,
+      recordSecurityAuditEvent,
     ]
   );
 

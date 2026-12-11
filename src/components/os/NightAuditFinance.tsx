@@ -143,55 +143,55 @@ export function NightAuditFinance() {
 
   return (
     <div className="space-y-6">
-      {/* Header & Tabs */}
-      <div className="flex flex-wrap items-end justify-between gap-4 pb-5 border-b border-[#C8A24A]/20">
-        <div>
-          <p className="text-[11px] uppercase tracking-[0.22em] text-[#C8A24A]">
-            FX Finance &amp; Night Audit · Active Business Date:{' '}
-            <span data-testid="finance-business-date" className="font-mono text-[#F8F5F0]">
-              {state.businessDate}
-            </span>
-          </p>
-          <h2 className="font-serif text-3xl text-[#F8F5F0] mt-1">
-            Night Audit, Cashier Shifts, Ledger &amp; Indian GST Compliance
-          </h2>
+      {/* Software Header & Tabs */}
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-[#E4E4E7]">
+        <div className="flex items-baseline gap-2.5">
+          <h1 className="text-xl font-semibold text-[#09090B] tracking-tight">
+            Night Audit &amp; Finance
+          </h1>
+          <span
+            data-testid="finance-business-date"
+            className="font-mono text-xs text-[#71717A] tabular-nums"
+          >
+            {state.businessDate}
+          </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 bg-[#141416] p-1 border border-[#C8A24A]/25">
+        <div className="flex flex-wrap items-center gap-1 rounded-md bg-white p-1 border border-[#E4E4E7]">
           <button
             type="button"
             data-testid="finance-tab-audit"
             onClick={() => setTab('audit')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium whitespace-nowrap ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium whitespace-nowrap ${
               tab === 'audit'
-                ? 'bg-[#C8A24A] text-[#0A0A0B] font-semibold'
-                : 'text-[#F8F5F0]/75 hover:text-white'
+                ? 'bg-[#09090B] text-white'
+                : 'text-[#52525B] hover:text-[#09090B] hover:bg-[#F4F4F5]'
             }`}
           >
             <Moon className="w-3.5 h-3.5" />
-            Night Audit Summary
+            Night Audit
           </button>
           <button
             type="button"
             data-testid="finance-tab-cashier"
             onClick={() => setTab('cashier')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium whitespace-nowrap ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium whitespace-nowrap ${
               tab === 'cashier'
-                ? 'bg-[#C8A24A] text-[#0A0A0B] font-semibold'
-                : 'text-[#F8F5F0]/75 hover:text-white'
+                ? 'bg-[#09090B] text-white'
+                : 'text-[#52525B] hover:text-[#09090B] hover:bg-[#F4F4F5]'
             }`}
           >
             <Wallet className="w-3.5 h-3.5" />
-            Cashier Shifts ({state.cashierShifts.length})
+            Cashier ({state.cashierShifts.length})
           </button>
           <button
             type="button"
             data-testid="finance-tab-ledger"
             onClick={() => setTab('ledger')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium whitespace-nowrap ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium whitespace-nowrap ${
               tab === 'ledger'
-                ? 'bg-[#C8A24A] text-[#0A0A0B] font-semibold'
-                : 'text-[#F8F5F0]/75 hover:text-white'
+                ? 'bg-[#09090B] text-white'
+                : 'text-[#52525B] hover:text-[#09090B] hover:bg-[#F4F4F5]'
             }`}
           >
             <BookOpen className="w-3.5 h-3.5" />
@@ -201,10 +201,10 @@ export function NightAuditFinance() {
             type="button"
             data-testid="finance-tab-gst"
             onClick={() => setTab('gst')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium whitespace-nowrap ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium whitespace-nowrap ${
               tab === 'gst'
-                ? 'bg-[#C8A24A] text-[#0A0A0B] font-semibold'
-                : 'text-[#F8F5F0]/75 hover:text-white'
+                ? 'bg-[#09090B] text-white'
+                : 'text-[#52525B] hover:text-[#09090B] hover:bg-[#F4F4F5]'
             }`}
           >
             <ReceiptIndianRupee className="w-3.5 h-3.5" />
@@ -214,7 +214,7 @@ export function NightAuditFinance() {
       </div>
 
       {auditSuccess && (
-        <div className="p-4 bg-emerald-950/50 border border-emerald-500/40 text-xs text-emerald-300 flex items-center gap-2.5">
+        <div className="p-4 bg-emerald-50 border border-emerald-300 text-xs text-emerald-800 flex items-center gap-2.5">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
           <span>{auditSuccess}</span>
         </div>
@@ -222,35 +222,35 @@ export function NightAuditFinance() {
 
       {/* Financial Summary Ribbon */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-[#141416] border border-emerald-500/25 p-4">
-          <p className="text-[10px] uppercase tracking-[0.2em] text-emerald-400">
+        <div className="bg-white border border-emerald-300 p-4">
+          <p className="text-[10px] uppercase tracking-[0.2em] text-emerald-700">
             Total Ledger Credits (Income)
           </p>
-          <p className="font-serif text-3xl text-[#F8F5F0] mt-1 tabular-nums">
+          <p className="font-serif text-3xl text-[#09090B] mt-1 tabular-nums">
             {formatINR(financeTotals.income)}
           </p>
         </div>
-        <div className="bg-[#141416] border border-red-500/25 p-4">
-          <p className="text-[10px] uppercase tracking-[0.2em] text-red-400">
+        <div className="bg-white border border-rose-300 p-4">
+          <p className="text-[10px] uppercase tracking-[0.2em] text-rose-700">
             Total Expenses &amp; AP
           </p>
-          <p className="font-serif text-3xl text-[#F8F5F0] mt-1 tabular-nums">
+          <p className="font-serif text-3xl text-[#09090B] mt-1 tabular-nums">
             {formatINR(financeTotals.expense)}
           </p>
         </div>
-        <div className="bg-[#141416] border border-[#C8A24A]/30 p-4">
-          <p className="text-[10px] uppercase tracking-[0.2em] text-[#E6CA7E]">
+        <div className="bg-white border border-[#D4D4D8] p-4">
+          <p className="text-[10px] uppercase tracking-[0.2em] text-[#09090B]">
             Net Operating Surplus
           </p>
           <p className="font-serif text-3xl text-gold-gradient mt-1 tabular-nums">
             {formatINR(financeTotals.net)}
           </p>
         </div>
-        <div className="bg-[#141416] border border-white/10 p-4">
-          <p className="text-[10px] uppercase tracking-[0.2em] text-[#F8F5F0]/55">
+        <div className="bg-white border border-[#E4E4E7] p-4">
+          <p className="text-[10px] uppercase tracking-[0.2em] text-[#52525B]">
             Net GST Payable (Output - ITC)
           </p>
-          <p className="font-serif text-3xl text-[#F8F5F0] mt-1 tabular-nums">
+          <p className="font-serif text-3xl text-[#09090B] mt-1 tabular-nums">
             {formatINR(gstSummary.netGstPayable)}
           </p>
         </div>
@@ -269,70 +269,70 @@ export function NightAuditFinance() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <form
             onSubmit={handleCloseCashierShift}
-            className="lg:col-span-7 bg-[#141416] border border-[#C8A24A]/30 p-6 space-y-5"
+            className="lg:col-span-7 bg-white border border-[#D4D4D8] p-6 space-y-5"
           >
-            <div className="flex items-center justify-between border-b border-white/10 pb-4">
+            <div className="flex items-center justify-between border-b border-[#E4E4E7] pb-4">
               <div>
-                <p className="text-[10px] uppercase tracking-[0.22em] text-[#C8A24A]">
+                <p className="text-[10px] uppercase tracking-[0.22em] text-[#09090B]">
                   Front Desk &amp; POS Cashier Drop · Business Date {state.businessDate}
                 </p>
-                <h3 className="font-serif text-2xl text-[#F8F5F0] mt-0.5">
+                <h3 className="font-serif text-2xl text-[#09090B] mt-0.5">
                   Cashier Shift Handover &amp; Drawer Reconciliation
                 </h3>
               </div>
-              <Wallet className="w-6 h-6 text-[#C8A24A]" />
+              <Wallet className="w-6 h-6 text-[#09090B]" />
             </div>
 
             {/* Live Tender Breakdown for Active Business Date */}
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs tabular-nums">
-              <div className="p-3.5 bg-[#0A0A0B] border border-[#C8A24A]/25">
-                <span className="text-[10px] uppercase tracking-wider text-[#E6CA7E] block">
+              <div className="p-3.5 bg-[#FAFAFA] border border-[#D4D4D8]">
+                <span className="text-[10px] uppercase tracking-wider text-[#09090B] block">
                   Expected Cash Drawer
                 </span>
                 <span
                   data-testid="cashier-expected-cash"
-                  className="font-mono text-xl text-[#F8F5F0] mt-1 block"
+                  className="font-mono text-xl text-[#09090B] mt-1 block"
                 >
                   {formatINR(shiftSummary.expectedCash)}
                 </span>
               </div>
-              <div className="p-3.5 bg-[#0A0A0B] border border-white/10">
-                <span className="text-[10px] uppercase tracking-wider text-[#F8F5F0]/55 block">
+              <div className="p-3.5 bg-[#FAFAFA] border border-[#E4E4E7]">
+                <span className="text-[10px] uppercase tracking-wider text-[#52525B] block">
                   UPI Collections
                 </span>
-                <span className="font-mono text-xl text-[#F8F5F0] mt-1 block">
+                <span className="font-mono text-xl text-[#09090B] mt-1 block">
                   {formatINR(shiftSummary.upiTotal)}
                 </span>
               </div>
-              <div className="p-3.5 bg-[#0A0A0B] border border-white/10">
-                <span className="text-[10px] uppercase tracking-wider text-[#F8F5F0]/55 block">
+              <div className="p-3.5 bg-[#FAFAFA] border border-[#E4E4E7]">
+                <span className="text-[10px] uppercase tracking-wider text-[#52525B] block">
                   Card / EDC Terminal
                 </span>
-                <span className="font-mono text-xl text-[#F8F5F0] mt-1 block">
+                <span className="font-mono text-xl text-[#09090B] mt-1 block">
                   {formatINR(shiftSummary.cardTotal)}
                 </span>
               </div>
-              <div className="p-3.5 bg-[#0A0A0B] border border-white/10">
-                <span className="text-[10px] uppercase tracking-wider text-[#F8F5F0]/55 block">
+              <div className="p-3.5 bg-[#FAFAFA] border border-[#E4E4E7]">
+                <span className="text-[10px] uppercase tracking-wider text-[#52525B] block">
                   Bank NEFT / RTGS
                 </span>
-                <span className="font-mono text-xl text-[#F8F5F0] mt-1 block">
+                <span className="font-mono text-xl text-[#09090B] mt-1 block">
                   {formatINR(shiftSummary.bankTransferTotal)}
                 </span>
               </div>
-              <div className="p-3.5 bg-[#0A0A0B] border border-white/10">
-                <span className="text-[10px] uppercase tracking-wider text-[#F8F5F0]/55 block">
+              <div className="p-3.5 bg-[#FAFAFA] border border-[#E4E4E7]">
+                <span className="text-[10px] uppercase tracking-wider text-[#52525B] block">
                   Corporate Credit (AR)
                 </span>
-                <span className="font-mono text-xl text-amber-300 mt-1 block">
+                <span className="font-mono text-xl text-amber-900 mt-1 block">
                   {formatINR(shiftSummary.corporateCreditTotal)}
                 </span>
               </div>
-              <div className="p-3.5 bg-[#0A0A0B] border border-emerald-500/30">
-                <span className="text-[10px] uppercase tracking-wider text-emerald-400 block">
+              <div className="p-3.5 bg-[#FAFAFA] border border-emerald-300">
+                <span className="text-[10px] uppercase tracking-wider text-emerald-700 block">
                   Grand Shift Collection
                 </span>
-                <span className="font-mono text-xl text-emerald-400 mt-1 block">
+                <span className="font-mono text-xl text-emerald-700 mt-1 block">
                   {formatINR(shiftSummary.grandCollection)}
                 </span>
               </div>
@@ -340,14 +340,14 @@ export function NightAuditFinance() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <div>
-                <label className="block text-[#F8F5F0]/65 mb-1">Shift Slot</label>
+                <label className="block text-[#52525B] mb-1">Shift Slot</label>
                 <select
                   data-testid="cashier-shift-select"
                   value={shiftName}
                   onChange={(e) =>
                     setShiftName(e.target.value as CashierShiftRecord['shiftName'])
                   }
-                  className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                  className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
                 >
                   <option value="Morning Shift">Morning Shift (07:00 – 15:00)</option>
                   <option value="Evening Shift">Evening Shift (15:00 – 23:00)</option>
@@ -355,16 +355,16 @@ export function NightAuditFinance() {
                 </select>
               </div>
               <div>
-                <label className="block text-[#F8F5F0]/65 mb-1">Handing Over Cashier</label>
+                <label className="block text-[#52525B] mb-1">Handing Over Cashier</label>
                 <input
                   type="text"
                   value={cashierName}
                   onChange={(e) => setCashierName(e.target.value)}
-                  className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                  className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
                 />
               </div>
               <div>
-                <label className="block text-[#F8F5F0]/65 mb-1">
+                <label className="block text-[#52525B] mb-1">
                   Actual Physical Cash Counted (₹)
                 </label>
                 <input
@@ -374,7 +374,7 @@ export function NightAuditFinance() {
                   placeholder={String(shiftSummary.expectedCash)}
                   value={countedCashInput}
                   onChange={(e) => setCountedCashInput(e.target.value)}
-                  className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/35 text-[#F8F5F0] font-mono"
+                  className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B] font-mono"
                 />
               </div>
               <div className="flex flex-col justify-end">
@@ -382,10 +382,10 @@ export function NightAuditFinance() {
                   data-testid="cashier-variance-badge"
                   className={`px-3 py-2 border font-mono text-xs flex items-center justify-between ${
                     cashVariance === 0
-                      ? 'bg-emerald-950/40 border-emerald-500/35 text-emerald-300'
+                      ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
                       : cashVariance > 0
-                      ? 'bg-amber-950/40 border-amber-500/35 text-amber-300'
-                      : 'bg-red-950/40 border-red-500/35 text-red-300'
+                      ? 'bg-amber-50 border-amber-300 text-amber-900'
+                      : 'bg-rose-50 border-rose-300 text-rose-800'
                   }`}
                 >
                   <span>Cash Variance</span>
@@ -397,7 +397,7 @@ export function NightAuditFinance() {
                 </div>
               </div>
               <div className="sm:col-span-2">
-                <label className="block text-[#F8F5F0]/65 mb-1">
+                <label className="block text-[#52525B] mb-1">
                   Shift Handover &amp; Safe Drop Remarks
                 </label>
                 <input
@@ -406,7 +406,7 @@ export function NightAuditFinance() {
                   placeholder="e.g. Verified cash envelopes sealed and handed to Duty Manager..."
                   value={shiftNotes}
                   onChange={(e) => setShiftNotes(e.target.value)}
-                  className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                  className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
                 />
               </div>
             </div>
@@ -414,25 +414,25 @@ export function NightAuditFinance() {
             <button
               type="submit"
               data-testid="close-cashier-shift-btn"
-              className="w-full py-3.5 bg-[#C8A24A] text-[#0A0A0B] hover:bg-[#E6CA7E] transition-colors text-xs font-semibold uppercase tracking-[0.16em]"
+              className="w-full py-3.5 bg-[#09090B] text-white hover:bg-[#09090B] transition-colors text-xs font-semibold uppercase tracking-[0.16em]"
             >
               Seal &amp; Close {shiftName} Cash Drawer
             </button>
           </form>
 
           {/* Archived Cashier Shifts */}
-          <div className="lg:col-span-5 bg-[#141416] border border-white/10 p-6 space-y-4">
-            <div className="border-b border-white/10 pb-3">
-              <p className="text-[10px] uppercase tracking-[0.2em] text-[#E6CA7E]">
+          <div className="lg:col-span-5 bg-white border border-[#E4E4E7] p-6 space-y-4">
+            <div className="border-b border-[#E4E4E7] pb-3">
+              <p className="text-[10px] uppercase tracking-[0.2em] text-[#09090B]">
                 Cashier Accountability Ledger
               </p>
-              <h3 className="font-serif text-xl text-[#F8F5F0] mt-0.5">
+              <h3 className="font-serif text-xl text-[#09090B] mt-0.5">
                 Closed Cashier Shifts ({state.cashierShifts.length})
               </h3>
             </div>
 
             {state.cashierShifts.length === 0 ? (
-              <div className="p-6 bg-[#0A0A0B] border border-dashed border-white/15 text-center text-xs text-[#F8F5F0]/55">
+              <div className="p-6 bg-[#FAFAFA] border border-dashed border-[#E4E4E7] text-center text-xs text-[#52525B]">
                 No cashier shifts closed yet for {state.businessDate}. Count physical cash and close
                 the shift to log an immutable handover record.
               </div>
@@ -442,53 +442,53 @@ export function NightAuditFinance() {
                   <div
                     key={shift.id}
                     data-testid="cashier-shift-record"
-                    className="p-4 bg-[#0A0A0B] border border-[#C8A24A]/20 space-y-2 text-xs tabular-nums"
+                    className="p-4 bg-[#FAFAFA] border border-[#D4D4D8] space-y-2 text-xs tabular-nums"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-[#E6CA7E]">
+                      <span className="font-semibold text-[#09090B]">
                         {shift.shiftName} · {shift.businessDate}
                       </span>
-                      <span className="text-[10px] font-mono text-[#F8F5F0]/50">
+                      <span className="text-[10px] font-mono text-[#71717A]">
                         {shift.closedAt}
                       </span>
                     </div>
-                    <p className="text-[#F8F5F0]/80">Cashier: {shift.cashierName}</p>
-                    <div className="grid grid-cols-3 gap-2 pt-1 border-t border-white/10">
+                    <p className="text-[#27272A]">Cashier: {shift.cashierName}</p>
+                    <div className="grid grid-cols-3 gap-2 pt-1 border-t border-[#E4E4E7]">
                       <div>
-                        <span className="text-[10px] text-[#F8F5F0]/50 block">Expected Cash</span>
-                        <span className="font-mono text-[#F8F5F0]">
+                        <span className="text-[10px] text-[#71717A] block">Expected Cash</span>
+                        <span className="font-mono text-[#09090B]">
                           {formatINR(shift.expectedCash)}
                         </span>
                       </div>
                       <div>
-                        <span className="text-[10px] text-[#F8F5F0]/50 block">Counted Cash</span>
-                        <span className="font-mono text-[#F8F5F0]">
+                        <span className="text-[10px] text-[#71717A] block">Counted Cash</span>
+                        <span className="font-mono text-[#09090B]">
                           {formatINR(shift.countedCash)}
                         </span>
                       </div>
                       <div className="text-right">
-                        <span className="text-[10px] text-[#F8F5F0]/50 block">Variance</span>
+                        <span className="text-[10px] text-[#71717A] block">Variance</span>
                         <span
                           className={`font-mono font-semibold ${
                             shift.cashVariance === 0
-                              ? 'text-emerald-400'
+                              ? 'text-emerald-700'
                               : shift.cashVariance > 0
-                              ? 'text-amber-300'
-                              : 'text-red-400'
+                              ? 'text-amber-900'
+                              : 'text-rose-700'
                           }`}
                         >
                           {shift.cashVariance === 0 ? '₹0' : formatINR(shift.cashVariance)}
                         </span>
                       </div>
                     </div>
-                    <div className="flex flex-wrap justify-between gap-2 text-[10px] text-[#F8F5F0]/55 pt-1 border-t border-white/10">
+                    <div className="flex flex-wrap justify-between gap-2 text-[10px] text-[#52525B] pt-1 border-t border-[#E4E4E7]">
                       <span>UPI {formatINR(shift.upiTotal)} · Card {formatINR(shift.cardTotal)}</span>
-                      <span className="font-mono text-emerald-400">
+                      <span className="font-mono text-emerald-700">
                         Total {formatINR(shift.grandCollection)}
                       </span>
                     </div>
                     {shift.notes && (
-                      <p className="text-[11px] text-[#F8F5F0]/50 italic">{shift.notes}</p>
+                      <p className="text-[11px] text-[#71717A] italic">{shift.notes}</p>
                     )}
                   </div>
                 ))}
@@ -511,8 +511,8 @@ export function NightAuditFinance() {
                     onClick={() => setLedgerFilter(f)}
                     className={`px-3 py-1.5 text-xs border ${
                       ledgerFilter === f
-                        ? 'bg-[#C8A24A] text-[#0A0A0B] border-[#C8A24A] font-semibold'
-                        : 'bg-[#141416] text-[#F8F5F0]/75 border-white/15'
+                        ? 'bg-[#09090B] text-white border-[#09090B] font-semibold'
+                        : 'bg-white text-[#27272A] border-[#E4E4E7]'
                     }`}
                   >
                     {f}
@@ -523,17 +523,17 @@ export function NightAuditFinance() {
               <button
                 type="button"
                 onClick={handleExportCsv}
-                className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#1F1D18] border border-[#C8A24A]/45 text-[#E6CA7E] hover:bg-[#C8A24A] hover:text-[#0A0A0B] text-xs font-semibold uppercase tracking-wider"
+                className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#F4F4F5] border border-[#09090B]/45 text-[#09090B] hover:bg-[#09090B] hover:text-white text-xs font-semibold uppercase tracking-wider"
               >
                 <Download className="w-3.5 h-3.5" />
                 Export Tally / CA CSV
               </button>
             </div>
 
-            <div className="bg-[#141416] border border-[#C8A24A]/20 overflow-x-auto">
+            <div className="bg-white border border-[#D4D4D8] overflow-x-auto">
               <table className="w-full text-xs text-left">
                 <thead>
-                  <tr className="border-b border-white/10 bg-[#0A0A0B] text-[#F8F5F0]/55 uppercase tracking-wider">
+                  <tr className="border-b border-[#E4E4E7] bg-[#FAFAFA] text-[#52525B] uppercase tracking-wider">
                     <th className="p-3">Voucher</th>
                     <th className="p-3">Particulars</th>
                     <th className="p-3">Mode</th>
@@ -541,24 +541,24 @@ export function NightAuditFinance() {
                     <th className="p-3 text-right">Total ₹</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-white/10 tabular-nums">
+                <tbody className="divide-y divide-[#E4E4E7] tabular-nums">
                   {filteredLedger.map((entry) => (
-                    <tr key={entry.id} className="hover:bg-white/[0.02]">
+                    <tr key={entry.id} className="hover:bg-[#F4F4F5]">
                       <td className="p-3">
-                        <p className="font-mono text-[#E6CA7E]">{entry.voucherNo}</p>
-                        <p className="text-[10px] text-[#F8F5F0]/45">{entry.date}</p>
+                        <p className="font-mono text-[#09090B]">{entry.voucherNo}</p>
+                        <p className="text-[10px] text-[#71717A]">{entry.date}</p>
                       </td>
                       <td className="p-3">
-                        <p className="text-[#F8F5F0] font-medium">{entry.description}</p>
-                        <p className="text-[10px] text-[#F8F5F0]/50">{entry.category}</p>
+                        <p className="text-[#09090B] font-medium">{entry.description}</p>
+                        <p className="text-[10px] text-[#71717A]">{entry.category}</p>
                       </td>
-                      <td className="p-3 text-[#F8F5F0]/70">{entry.paymentMode}</td>
-                      <td className="p-3 text-right font-mono text-[#F8F5F0]/65">
+                      <td className="p-3 text-[#52525B]">{entry.paymentMode}</td>
+                      <td className="p-3 text-right font-mono text-[#52525B]">
                         {entry.gstRate}% ({formatINR(entry.gstAmount)})
                       </td>
                       <td
                         className={`p-3 text-right font-mono font-semibold ${
-                          entry.type === 'Income' ? 'text-emerald-400' : 'text-red-400'
+                          entry.type === 'Income' ? 'text-emerald-700' : 'text-rose-700'
                         }`}
                       >
                         {entry.type === 'Income' ? '+' : '-'}
@@ -574,13 +574,13 @@ export function NightAuditFinance() {
           {/* Record Expense / Income Voucher Form */}
           <form
             onSubmit={handleAddVoucher}
-            className="lg:col-span-4 bg-[#141416] border border-[#C8A24A]/25 p-5 space-y-3.5 text-xs"
+            className="lg:col-span-4 bg-white border border-[#D4D4D8] p-5 space-y-3.5 text-xs"
           >
-            <p className="text-[11px] uppercase tracking-[0.2em] text-[#C8A24A] flex items-center gap-2">
+            <p className="text-[11px] uppercase tracking-[0.2em] text-[#09090B] flex items-center gap-2">
               <PlusCircle className="w-3.5 h-3.5" />
               Post Accounting Voucher
             </p>
-            <div className="grid grid-cols-2 gap-1.5 bg-[#0A0A0B] p-1 border border-white/10">
+            <div className="grid grid-cols-2 gap-1.5 bg-[#FAFAFA] p-1 border border-[#E4E4E7]">
               {(['Expense', 'Income'] as LedgerEntryType[]).map((t) => (
                 <button
                   key={t}
@@ -590,8 +590,8 @@ export function NightAuditFinance() {
                     vType === t
                       ? t === 'Income'
                         ? 'bg-emerald-700 text-white'
-                        : 'bg-[#C8A24A] text-[#0A0A0B]'
-                      : 'text-[#F8F5F0]/65'
+                        : 'bg-[#09090B] text-white'
+                      : 'text-[#52525B]'
                   }`}
                 >
                   {t} Voucher
@@ -599,11 +599,11 @@ export function NightAuditFinance() {
               ))}
             </div>
             <div>
-              <label className="block text-[#F8F5F0]/65 mb-1">Account Head / Category</label>
+              <label className="block text-[#52525B] mb-1">Account Head / Category</label>
               <select
                 value={vCategory}
                 onChange={(e) => setVCategory(e.target.value as LedgerEntry['category'])}
-                className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
               >
                 {LEDGER_CATEGORIES.map((c) => (
                   <option key={c} value={c}>
@@ -613,34 +613,34 @@ export function NightAuditFinance() {
               </select>
             </div>
             <div>
-              <label className="block text-[#F8F5F0]/65 mb-1">Narration / Description *</label>
+              <label className="block text-[#52525B] mb-1">Narration / Description *</label>
               <input
                 type="text"
                 required
                 placeholder="e.g. Housekeeping Staff Overtime / Diesel Refill"
                 value={vDesc}
                 onChange={(e) => setVDesc(e.target.value)}
-                className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
               />
             </div>
             <div className="grid grid-cols-2 gap-2.5">
               <div>
-                <label className="block text-[#F8F5F0]/65 mb-1">Taxable Base ₹ *</label>
+                <label className="block text-[#52525B] mb-1">Taxable Base ₹ *</label>
                 <input
                   type="number"
                   required
                   min={1}
                   value={vBase}
                   onChange={(e) => setVBase(e.target.value)}
-                  className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0] font-mono"
+                  className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B] font-mono"
                 />
               </div>
               <div>
-                <label className="block text-[#F8F5F0]/65 mb-1">GST Slab</label>
+                <label className="block text-[#52525B] mb-1">GST Slab</label>
                 <select
                   value={vGstRate}
                   onChange={(e) => setVGstRate(Number(e.target.value))}
-                  className="w-full px-2.5 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                  className="w-full px-2.5 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
                 >
                   <option value={0}>0% (Exempt)</option>
                   <option value={5}>5% GST</option>
@@ -650,11 +650,11 @@ export function NightAuditFinance() {
               </div>
             </div>
             <div>
-              <label className="block text-[#F8F5F0]/65 mb-1">Payment Mode</label>
+              <label className="block text-[#52525B] mb-1">Payment Mode</label>
               <select
                 value={vMode}
                 onChange={(e) => setVMode(e.target.value as PaymentMethod)}
-                className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
               >
                 <option value="Bank Transfer">Bank Transfer (NEFT/RTGS)</option>
                 <option value="UPI">UPI</option>
@@ -665,7 +665,7 @@ export function NightAuditFinance() {
             <button
               type="submit"
               data-testid="post-voucher-btn"
-              className="w-full py-3 bg-[#C8A24A] text-[#0A0A0B] font-semibold uppercase tracking-[0.14em] hover:bg-[#E6CA7E]"
+              className="w-full py-3 bg-[#09090B] text-white font-semibold uppercase tracking-[0.14em] hover:bg-[#09090B]"
             >
               Post Voucher to General Ledger
             </button>
@@ -676,21 +676,21 @@ export function NightAuditFinance() {
       {/* TAB 4: INDIAN GST SLAB LIABILITY & ISSUED TAX INVOICES REGISTER */}
       {tab === 'gst' && (
         <div className="space-y-6">
-          <div className="bg-[#141416] border border-[#C8A24A]/25 p-6 space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-4">
+          <div className="bg-white border border-[#D4D4D8] p-6 space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E4E4E7] pb-4">
               <div>
-                <p className="text-[11px] uppercase tracking-[0.2em] text-[#C8A24A]">
+                <p className="text-[11px] uppercase tracking-[0.2em] text-[#09090B]">
                   GSTR-1 &amp; GSTR-3B Ready Tax Computation · State Code {prop.stateCode} (
                   {prop.state})
                 </p>
-                <h3 className="font-serif text-2xl text-[#F8F5F0] mt-0.5">
+                <h3 className="font-serif text-2xl text-[#09090B] mt-0.5">
                   {prop.hotelName} · GSTIN: {prop.gstin}
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={handleExportCsv}
-                className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#C8A24A] text-[#0A0A0B] text-xs font-semibold uppercase tracking-wider"
+                className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#09090B] text-white text-xs font-semibold uppercase tracking-wider"
               >
                 <Download className="w-3.5 h-3.5" />
                 Download CA Audit CSV
@@ -698,57 +698,57 @@ export function NightAuditFinance() {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs tabular-nums">
-              <div className="p-5 bg-[#0A0A0B] border border-white/10 space-y-1.5">
-                <p className="text-[#F8F5F0]/55 uppercase tracking-wider">5% Output GST Slab</p>
-                <p className="font-mono text-2xl text-[#F8F5F0]">
+              <div className="p-5 bg-[#FAFAFA] border border-[#E4E4E7] space-y-1.5">
+                <p className="text-[#52525B] uppercase tracking-wider">5% Output GST Slab</p>
+                <p className="font-mono text-2xl text-[#09090B]">
                   {formatINR(gstSummary.outputGst5)}
                 </p>
-                <p className="text-[#F8F5F0]/45">
+                <p className="text-[#71717A]">
                   SAC {prop.sacRestaurant} · Restaurant &amp; IRD F&amp;B
                 </p>
               </div>
-              <div className="p-5 bg-[#0A0A0B] border border-white/10 space-y-1.5">
-                <p className="text-[#F8F5F0]/55 uppercase tracking-wider">12% Output GST Slab</p>
-                <p className="font-mono text-2xl text-[#F8F5F0]">
+              <div className="p-5 bg-[#FAFAFA] border border-[#E4E4E7] space-y-1.5">
+                <p className="text-[#52525B] uppercase tracking-wider">12% Output GST Slab</p>
+                <p className="font-mono text-2xl text-[#09090B]">
                   {formatINR(gstSummary.outputGst12)}
                 </p>
-                <p className="text-[#F8F5F0]/45">
+                <p className="text-[#71717A]">
                   SAC {prop.sacRoom} · Rooms &le; {formatINR(prop.roomGstThreshold)} &amp; Banquet
                 </p>
               </div>
-              <div className="p-5 bg-[#0A0A0B] border border-white/10 space-y-1.5">
-                <p className="text-[#F8F5F0]/55 uppercase tracking-wider">18% Output GST Slab</p>
-                <p className="font-mono text-2xl text-[#F8F5F0]">
+              <div className="p-5 bg-[#FAFAFA] border border-[#E4E4E7] space-y-1.5">
+                <p className="text-[#52525B] uppercase tracking-wider">18% Output GST Slab</p>
+                <p className="font-mono text-2xl text-[#09090B]">
                   {formatINR(gstSummary.outputGst18)}
                 </p>
-                <p className="text-[#F8F5F0]/45">
+                <p className="text-[#71717A]">
                   SAC {prop.sacRoom} · Luxury Suites &gt; {formatINR(prop.roomGstThreshold)}
                 </p>
               </div>
             </div>
 
-            <div className="bg-[#0A0A0B] border border-[#C8A24A]/35 p-5 space-y-2.5 text-sm tabular-nums">
+            <div className="bg-[#FAFAFA] border border-[#D4D4D8] p-5 space-y-2.5 text-sm tabular-nums">
               <div className="flex justify-between">
-                <span className="text-[#F8F5F0]/70">Total Output GST Collected</span>
-                <span className="font-mono text-[#F8F5F0]">
+                <span className="text-[#52525B]">Total Output GST Collected</span>
+                <span className="font-mono text-[#09090B]">
                   {formatINR(gstSummary.totalOutputGst)}
                 </span>
               </div>
-              <div className="flex justify-between text-emerald-400">
+              <div className="flex justify-between text-emerald-700">
                 <span>Less: Input Tax Credit (ITC from GRN &amp; Vendor Bills)</span>
                 <span className="font-mono">-{formatINR(gstSummary.totalInputGst)}</span>
               </div>
-              <div className="flex justify-between pt-3 border-t border-white/10 text-base font-semibold">
-                <span className="text-[#E6CA7E]">Net GST Liability Payable</span>
-                <span className="font-mono text-[#E6CA7E]">
+              <div className="flex justify-between pt-3 border-t border-[#E4E4E7] text-base font-semibold">
+                <span className="text-[#09090B]">Net GST Liability Payable</span>
+                <span className="font-mono text-[#09090B]">
                   {formatINR(gstSummary.netGstPayable)}
                 </span>
               </div>
-              <div className="flex justify-between text-xs text-[#F8F5F0]/55 pt-1">
+              <div className="flex justify-between text-xs text-[#52525B] pt-1">
                 <span>CGST Payable (Central — 50%)</span>
                 <span className="font-mono">{formatINR(gstSummary.cgstPayable)}</span>
               </div>
-              <div className="flex justify-between text-xs text-[#F8F5F0]/55">
+              <div className="flex justify-between text-xs text-[#52525B]">
                 <span>SGST Payable ({prop.state} State — 50%)</span>
                 <span className="font-mono">{formatINR(gstSummary.sgstPayable)}</span>
               </div>
@@ -756,32 +756,32 @@ export function NightAuditFinance() {
           </div>
 
           {/* Issued Tax Invoices Register (B2C + B2B GSTR-1 Ready) */}
-          <div className="bg-[#141416] border border-[#C8A24A]/25 p-6 space-y-4">
-            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+          <div className="bg-white border border-[#D4D4D8] p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-[#E4E4E7] pb-3">
               <div>
-                <p className="text-[10px] uppercase tracking-[0.22em] text-[#C8A24A] flex items-center gap-1.5">
+                <p className="text-[10px] uppercase tracking-[0.22em] text-[#09090B] flex items-center gap-1.5">
                   <FileCheck2 className="w-3.5 h-3.5" />
                   Sequential FY Statutory Invoice Register
                 </p>
-                <h3 className="font-serif text-xl text-[#F8F5F0] mt-0.5">
+                <h3 className="font-serif text-xl text-[#09090B] mt-0.5">
                   Issued Guest Tax Invoices ({state.issuedInvoices.length})
                 </h3>
               </div>
-              <span className="text-[11px] font-mono text-[#F8F5F0]/55">
+              <span className="text-[11px] font-mono text-[#52525B]">
                 Series: {prop.invoicePrefix}
               </span>
             </div>
 
             {state.issuedInvoices.length === 0 ? (
-              <p className="text-xs text-[#F8F5F0]/55 py-6 text-center bg-[#0A0A0B] border border-dashed border-white/15">
+              <p className="text-xs text-[#52525B] py-6 text-center bg-[#FAFAFA] border border-dashed border-[#E4E4E7]">
                 No checkout Tax Invoices issued yet in this session. Settle any occupied room in
                 Front Office PMS to generate a sequential FY GST Tax Invoice.
               </p>
             ) : (
-              <div className="overflow-x-auto bg-[#0A0A0B] border border-white/10">
+              <div className="overflow-x-auto bg-[#FAFAFA] border border-[#E4E4E7]">
                 <table className="w-full text-xs text-left">
                   <thead>
-                    <tr className="border-b border-white/10 text-[#F8F5F0]/55 uppercase tracking-wider">
+                    <tr className="border-b border-[#E4E4E7] text-[#52525B] uppercase tracking-wider">
                       <th className="p-3">Invoice No.</th>
                       <th className="p-3">Guest / B2B Party</th>
                       <th className="p-3">Supply Type</th>
@@ -791,20 +791,20 @@ export function NightAuditFinance() {
                       <th className="p-3">Settlement</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-white/10 tabular-nums">
+                  <tbody className="divide-y divide-[#E4E4E7] tabular-nums">
                     {state.issuedInvoices.map((inv) => (
                       <tr key={inv.id} data-testid="issued-invoice-row">
                         <td className="p-3">
-                          <p className="font-mono font-semibold text-[#E6CA7E]">
+                          <p className="font-mono font-semibold text-[#09090B]">
                             {inv.invoiceNo}
                           </p>
-                          <p className="text-[10px] text-[#F8F5F0]/45">
+                          <p className="text-[10px] text-[#71717A]">
                             {inv.businessDate} · Rm {inv.roomNumber}
                           </p>
                         </td>
                         <td className="p-3">
-                          <p className="text-[#F8F5F0] font-medium">{inv.guestName}</p>
-                          <p className="text-[10px] font-mono text-[#F8F5F0]/50">
+                          <p className="text-[#09090B] font-medium">{inv.guestName}</p>
+                          <p className="text-[10px] font-mono text-[#71717A]">
                             {inv.companyName ? `${inv.companyName} · ` : ''}
                             {inv.companyGstin || 'B2C Unregistered'}
                           </p>
@@ -813,25 +813,25 @@ export function NightAuditFinance() {
                           <span
                             className={`text-[10px] font-mono px-1.5 py-0.5 border ${
                               inv.isInterState
-                                ? 'border-sky-500/40 text-sky-300 bg-sky-950/40'
-                                : 'border-emerald-500/35 text-emerald-300 bg-emerald-950/40'
+                                ? 'border-sky-300 text-sky-800 bg-sky-50'
+                                : 'border-emerald-300 text-emerald-800 bg-emerald-50'
                             }`}
                           >
                             {inv.isInterState ? 'IGST (Inter-State)' : 'CGST+SGST'}
                           </span>
                         </td>
-                        <td className="p-3 text-right font-mono text-[#F8F5F0]/75">
+                        <td className="p-3 text-right font-mono text-[#27272A]">
                           {formatINR(inv.taxableAmount)}
                         </td>
-                        <td className="p-3 text-right font-mono text-[#F8F5F0]/75">
+                        <td className="p-3 text-right font-mono text-[#27272A]">
                           {inv.isInterState
                             ? `IGST ${formatINR(inv.igst)}`
                             : `${formatINR(inv.cgst)} + ${formatINR(inv.sgst)}`}
                         </td>
-                        <td className="p-3 text-right font-mono font-semibold text-emerald-400">
+                        <td className="p-3 text-right font-mono font-semibold text-emerald-700">
                           {formatINR(inv.grandTotal)}
                         </td>
-                        <td className="p-3 text-[11px] text-[#F8F5F0]/70">
+                        <td className="p-3 text-[11px] text-[#52525B]">
                           {inv.payments.length === 0
                             ? 'Advance Adjusted'
                             : inv.payments

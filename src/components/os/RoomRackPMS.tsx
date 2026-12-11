@@ -1,18 +1,22 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowRightLeft,
   BadgePercent,
   BedDouble,
   CalendarPlus,
+  CalendarRange,
   CheckCircle2,
   CreditCard,
   FileText,
+  Globe,
   KeyRound,
+  Lock,
   MessageCircle,
   Moon,
   PlusCircle,
   Printer,
+  ShieldCheck,
   Sparkles,
   UserPlus,
   Wrench,
@@ -21,7 +25,6 @@ import {
 import {
   BookingSource,
   GuestVipTier,
-  IdProofType,
   MealPlan,
   PaymentMethod,
   Room,
@@ -31,6 +34,7 @@ import {
   SplitPaymentEntry,
 } from '../../types/hotel';
 import { useAurestaStore } from '../../store/useAurestaStore';
+import { useSecurityStore } from '../../store/useSecurityStore';
 import {
   advanceBusinessDate,
   calculateGstSplitByState,
@@ -40,6 +44,7 @@ import {
   formatFolioWhatsAppMessage,
   formatINR,
   formatTaxInvoiceNumber,
+  generateBookingId,
   getRoomGstRate,
   MEAL_PLAN_INFO,
   numberToIndianWords,
@@ -47,6 +52,10 @@ import {
   validateIndianPhone,
   validateSplitPayment,
 } from '../../utils/hotelLogic';
+import {
+  KycVerificationInput,
+  KycVerificationResult,
+} from '../../utils/kycVerificationEngine';
 import { AurestaCrest } from '../AurestaLogo';
 import {
   BILLING_ITEM_SPRING,
@@ -56,6 +65,23 @@ import {
   SpringCurrencyCounter,
 } from '../ui/SpringCurrencyCounter';
 import { NightAuditSummaryPanel } from './NightAuditSummaryPanel';
+import {
+  createInitialKycFormState,
+  GuestKycVerificationFields,
+  KycFormState,
+  PreCheckInKycModal,
+} from './GuestKycVerificationPanel';
+import { KycVaultPanel } from './KycVaultPanel';
+import { RoomTapeChart } from './RoomTapeChart';
+import { buildTapeChartGrid } from '../../utils/erpIntelligenceEngine';
+
+export type PmsTabId = 'rack' | 'tape_chart' | 'night_audit' | 'kyc_vault';
+
+interface RoomRackPMSProps {
+  initialTab?: PmsTabId;
+  focusRoomNumber?: string | null;
+  onClearFocusRoom?: () => void;
+}
 
 const STATUS_META: Record<
   RoomStatus,
@@ -63,33 +89,33 @@ const STATUS_META: Record<
 > = {
   vacant_clean: {
     label: 'Vacant Clean',
-    border: 'border-emerald-500/35',
-    bg: 'bg-emerald-950/25',
-    text: 'text-emerald-300',
+    border: 'border-emerald-300',
+    bg: 'bg-emerald-50',
+    text: 'text-emerald-800',
   },
   occupied: {
     label: 'Occupied',
-    border: 'border-[#C8A24A]/55',
-    bg: 'bg-[#C8A24A]/12',
-    text: 'text-[#E6C975]',
+    border: 'border-[#09090B]/55',
+    bg: 'bg-[#F4F4F5]',
+    text: 'text-[#09090B]',
   },
   reserved: {
     label: 'Reserved',
     border: 'border-sky-400/40',
-    bg: 'bg-sky-950/30',
-    text: 'text-sky-300',
+    bg: 'bg-sky-50',
+    text: 'text-sky-800',
   },
   housekeeping: {
     label: 'Housekeeping / Dirty',
-    border: 'border-amber-500/40',
-    bg: 'bg-amber-950/25',
-    text: 'text-amber-300',
+    border: 'border-amber-300',
+    bg: 'bg-amber-50',
+    text: 'text-amber-900',
   },
   maintenance: {
     label: 'Maintenance',
-    border: 'border-red-500/40',
-    bg: 'bg-red-950/25',
-    text: 'text-red-300',
+    border: 'border-rose-300',
+    bg: 'bg-rose-50',
+    text: 'text-rose-800',
   },
 };
 
@@ -105,21 +131,19 @@ const BOOKING_SOURCES: BookingSource[] = [
   'Travel Agent',
 ];
 
-const ID_PROOF_TYPES: IdProofType[] = [
-  'Aadhaar Card',
-  'Passport',
-  'Driving License',
-  'Voter ID',
-  'PAN Card',
-];
-
 const VIP_TIERS: GuestVipTier[] = ['Standard', 'Silver', 'Gold', 'Platinum VIP'];
 const SALUTATIONS: Salutation[] = ['Mr.', 'Ms.', 'Mrs.', 'Dr.', 'Prof.'];
 
-export function RoomRackPMS() {
+export function RoomRackPMS({
+  initialTab,
+  focusRoomNumber,
+  onClearFocusRoom,
+}: RoomRackPMSProps = {}) {
   const {
     state,
     activeOperator,
+    kycVaultRecords,
+    sealGuestKycRecord,
     createFrontDeskReservation,
     updateRoomStatus,
     checkInRoom,
@@ -131,10 +155,34 @@ export function RoomRackPMS() {
     settleRoomCheckout,
     openWhatsAppModal,
   } = useAurestaStore();
+  const { recordSecurityAuditEvent } = useSecurityStore();
 
-  const [pmsTab, setPmsTab] = useState<'rack' | 'night_audit'>('rack');
+  const [pmsTab, setPmsTab] = useState<PmsTabId>(initialTab ?? 'rack');
   const [statusFilter, setStatusFilter] = useState<'all' | RoomStatus>('all');
+  const [queueFilter, setQueueFilter] = useState<
+    'none' | 'arrivals' | 'departures' | 'kyc_pending' | 'frro_pending'
+  >('none');
   const [selectedRoomNumber, setSelectedRoomNumber] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (initialTab) {
+      setPmsTab(initialTab);
+    }
+  }, [initialTab]);
+
+  useEffect(() => {
+    if (focusRoomNumber) {
+      setSelectedRoomNumber(focusRoomNumber);
+      onClearFocusRoom?.();
+    }
+  }, [focusRoomNumber, onClearFocusRoom]);
+
+  const operationalQueues = useMemo(
+    () =>
+      buildTapeChartGrid(state.rooms, state.roomCategories, state.businessDate, 7).queues,
+    [state.rooms, state.roomCategories, state.businessDate]
+  );
+  const [kycGateRoomNumber, setKycGateRoomNumber] = useState<string | null>(null);
   const [showInvoiceModal, setShowInvoiceModal] = useState(false);
   const [checkoutMethod, setCheckoutMethod] = useState<PaymentMethod>('UPI');
   const [splitMode, setSplitMode] = useState(false);
@@ -189,21 +237,27 @@ export function RoomRackPMS() {
   const [resGuestName, setResGuestName] = useState('');
   const [resPhone, setResPhone] = useState('');
   const [resEmail, setResEmail] = useState('');
-  const [resNationality, setResNationality] = useState('Indian');
-  const [resIdType, setResIdType] = useState<IdProofType>('Aadhaar Card');
-  const [resIdNumber, setResIdNumber] = useState('');
+  const [kycForm, setKycForm] = useState<KycFormState>(() => createInitialKycFormState());
+  const [kycVerification, setKycVerification] = useState<KycVerificationResult | null>(null);
+  const [kycLastInput, setKycLastInput] = useState<KycVerificationInput | null>(null);
+  const [resSealing, setResSealing] = useState(false);
   const [resCompanyName, setResCompanyName] = useState('');
   const [resCompanyGstin, setResCompanyGstin] = useState('');
   const [resVipTier, setResVipTier] = useState<GuestVipTier>('Gold');
   const [resSpecialReq, setResSpecialReq] = useState('');
   const [resError, setResError] = useState<string | null>(null);
 
-  const openWalkInModal = (preselectedRoom?: string) => {
+  const openWalkInModal = (preselectedRoom?: string, preselectedCheckIn?: string) => {
     const firstVacant = preselectedRoom || vacantCleanRooms[0]?.number || '';
+    const checkInDate = preselectedCheckIn || state.businessDate;
     setResRoomNumber(firstVacant);
-    setResCheckIn(state.businessDate);
-    setResCheckOut(advanceBusinessDate(state.businessDate, 2));
+    setResMode(checkInDate > state.businessDate ? 'reservation' : 'walkin');
+    setResCheckIn(checkInDate);
+    setResCheckOut(advanceBusinessDate(checkInDate, 2));
     setResCustomRate('');
+    setKycForm(createInitialKycFormState());
+    setKycVerification(null);
+    setKycLastInput(null);
     setResError(null);
     setShowNewResModal(true);
   };
@@ -237,20 +291,28 @@ export function RoomRackPMS() {
     resCheckOut,
   ]);
 
-  const handleSubmitWalkIn = (e: React.FormEvent) => {
+  const handleSubmitWalkIn = async (e: React.FormEvent) => {
     e.preventDefault();
     setResError(null);
     if (!selectedModalRoom) {
       setResError('No Vacant Clean room available. Please clear a room in Housekeeping first.');
       return;
     }
-    if (!resGuestName.trim() || !resPhone.trim() || !resIdNumber.trim()) {
-      setResError('Please fill Guest Name, Mobile Phone, and Government KYC ID Number.');
+    if (!resGuestName.trim() || !resPhone.trim()) {
+      setResError('Please fill Guest Full Name and Mobile Phone.');
       return;
     }
-    if (!validateIndianPhone(resPhone)) {
-      setResError('Enter a valid 10-digit Indian mobile number (e.g. 9862077123).');
-      return;
+    if (kycForm.citizenType === 'indian') {
+      if (!validateIndianPhone(resPhone)) {
+        setResError('Enter a valid 10-digit Indian mobile number (e.g. 9862077123).');
+        return;
+      }
+    } else {
+      const digits = resPhone.replace(/\D/g, '');
+      if (digits.length < 7 || digits.length > 15) {
+        setResError('Enter a valid international contact number (7–15 digits, with country code).');
+        return;
+      }
     }
     if (resCheckOut <= resCheckIn) {
       setResError('Check-out date must be after Check-in date.');
@@ -263,50 +325,111 @@ export function RoomRackPMS() {
         return;
       }
     }
-    const created = createFrontDeskReservation({
-      mode: resMode,
-      roomNumber: selectedModalRoom.number,
-      categoryId: selectedModalRoom.categoryId as RoomCategoryId,
-      bookingSource: resBookingSource,
-      mealPlan: resMealPlan,
-      checkIn: resCheckIn,
-      checkOut: resCheckOut,
-      adults: resAdults,
-      children: resChildren,
-      customNightlyRate: Number(resCustomRate) > 0 ? Number(resCustomRate) : undefined,
-      advancePaid: Math.max(0, Number(resAdvancePaid) || 0),
-      advanceMode: resAdvanceMode,
-      salutation: resSalutation,
-      guestName: resGuestName.trim(),
-      phone: resPhone.trim(),
-      email: resEmail.trim() || `guest@${state.propertyConfig.email.split('@')[1] || 'hotel.in'}`,
-      nationality: resNationality,
-      idProofType: resIdType,
-      idProofNumber: resIdNumber.trim(),
-      companyName: resCompanyName.trim(),
-      companyGstin: resCompanyGstin.trim().toUpperCase(),
-      vipTier: resVipTier,
-      specialRequests: resSpecialReq.trim(),
-    });
-    if (created) {
-      setShowNewResModal(false);
-      setSelectedRoomNumber(created.roomNumber);
-      setActionToast(
-        `${resMode === 'walkin' ? 'Checked In' : 'Reserved'} ${created.bookingId} in Room ${created.roomNumber}`
+
+    // Hard Pre-Onboarding Identity Gate
+    if (resMode === 'walkin' && (!kycVerification?.passed || !kycLastInput)) {
+      setResError(
+        'Pre-onboarding ID / Passport verification is mandatory before issuing room keys. Click "Verify Indian ID" or "Verify Passport & Visa" and pass all checks.'
       );
-      setResGuestName('');
-      setResPhone('');
-      setResEmail('');
-      setResIdNumber('');
-      setResCompanyName('');
-      setResCompanyGstin('');
-      setResSpecialReq('');
+      return;
+    }
+    if (
+      resMode === 'reservation' &&
+      kycForm.documentNumber.trim() &&
+      (!kycVerification?.passed || !kycLastInput)
+    ) {
+      setResError(
+        'Please complete ID verification for the document entered, or clear the ID field to verify at arrival check-in.'
+      );
+      return;
+    }
+
+    setResSealing(true);
+    try {
+      let sealedRecord = undefined;
+      if (kycVerification?.passed && kycLastInput) {
+        const predictedBookingId = generateBookingId(state.bookingSequence + 1);
+        sealedRecord = await sealGuestKycRecord({
+          bookingId: predictedBookingId,
+          roomNumber: selectedModalRoom.number,
+          input: kycLastInput,
+          result: kycVerification,
+          attachToRoom: false,
+        });
+        await recordSecurityAuditEvent({
+          type: 'KYC_VAULT_SEALED',
+          severity: 'info',
+          scope: 'staff',
+          summary: `${resMode === 'walkin' ? 'Walk-In Onboarded' : 'Reservation Pre-Verified'} · Room ${selectedModalRoom.number} (${sealedRecord.documentType} ${sealedRecord.maskedNumber})`,
+          details: `Cipher: AES-256-GCM · Citizen: ${sealedRecord.citizenType} · Fingerprint: ${sealedRecord.documentFingerprint.slice(0, 12)}…`,
+        });
+      }
+
+      const created = createFrontDeskReservation({
+        mode: resMode,
+        roomNumber: selectedModalRoom.number,
+        categoryId: selectedModalRoom.categoryId as RoomCategoryId,
+        bookingSource: resBookingSource,
+        mealPlan: resMealPlan,
+        checkIn: resCheckIn,
+        checkOut: resCheckOut,
+        adults: resAdults,
+        children: resChildren,
+        customNightlyRate: Number(resCustomRate) > 0 ? Number(resCustomRate) : undefined,
+        advancePaid: Math.max(0, Number(resAdvancePaid) || 0),
+        advanceMode: resAdvanceMode,
+        salutation: resSalutation,
+        guestName: resGuestName.trim(),
+        phone: resPhone.trim(),
+        email: resEmail.trim() || `guest@${state.propertyConfig.email.split('@')[1] || 'hotel.in'}`,
+        nationality: kycForm.nationality,
+        citizenType: kycForm.citizenType,
+        isoCountryCode: kycForm.isoCountryCode,
+        idProofType:
+          kycForm.citizenType === 'international' ? 'Passport' : kycForm.documentType,
+        idProofNumber: sealedRecord?.maskedNumber ?? '',
+        kycRecord: sealedRecord,
+        companyName: resCompanyName.trim(),
+        companyGstin: resCompanyGstin.trim().toUpperCase(),
+        vipTier: resVipTier,
+        specialRequests: resSpecialReq.trim(),
+      });
+
+      if (created) {
+        setShowNewResModal(false);
+        setSelectedRoomNumber(created.roomNumber);
+        setActionToast(
+          sealedRecord
+            ? `${resMode === 'walkin' ? 'Verified & Checked In' : 'Pre-Verified & Reserved'} ${created.bookingId} in Room ${created.roomNumber} (AES-256-GCM Vault)`
+            : `Reserved ${created.bookingId} in Room ${created.roomNumber} (ID check required at Check-In)`
+        );
+        setResGuestName('');
+        setResPhone('');
+        setResEmail('');
+        setKycForm(createInitialKycFormState());
+        setKycVerification(null);
+        setKycLastInput(null);
+        setResCompanyName('');
+        setResCompanyGstin('');
+        setResSpecialReq('');
+      }
+    } catch (err) {
+      setResError(
+        err instanceof Error ? err.message : 'Unable to seal encrypted KYC record.'
+      );
+    } finally {
+      setResSealing(false);
     }
   };
 
   const selectedRoom: Room | null = useMemo(
     () => state.rooms.find((r) => r.number === selectedRoomNumber) ?? null,
     [state.rooms, selectedRoomNumber]
+  );
+
+  const kycGateRoom: Room | null = useMemo(
+    () => state.rooms.find((r) => r.number === kycGateRoomNumber) ?? null,
+    [state.rooms, kycGateRoomNumber]
   );
 
   const selectedFolio = useMemo(
@@ -486,44 +609,68 @@ export function RoomRackPMS() {
 
   return (
     <div className="space-y-6">
-      {/* Header & Filter Bar */}
-      <div className="flex flex-wrap items-end justify-between gap-4 pb-5 border-b border-[#C8A24A]/20">
-        <div>
-          <p className="text-[11px] uppercase tracking-[0.22em] text-[#C8A24A]">
-            Front Office PMS · Live Room Rack (101–404) · Business Date: {state.businessDate}
-          </p>
-          <h2 className="font-serif text-3xl text-[#F8F5F0] mt-1">
-            Suite Allocation, Walk-In KYC &amp; Unified Folios
-          </h2>
+      {/* Software Header & Tabs */}
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-[#E4E4E7]">
+        <div className="flex items-baseline gap-2.5">
+          <h1 className="text-xl font-semibold text-[#09090B] tracking-tight">Front Office PMS</h1>
+          <span className="font-mono text-xs text-[#71717A] tabular-nums">
+            {state.businessDate}
+          </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="flex items-center gap-1 bg-[#141416] p-1 border border-[#C8A24A]/25">
+        <div className="flex flex-wrap items-center gap-2 max-w-full">
+          <div className="flex flex-wrap items-center gap-1 rounded-md bg-white p-1 border border-[#E4E4E7] max-w-full">
             <button
               type="button"
               data-testid="pms-tab-rack"
               onClick={() => setPmsTab('rack')}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium whitespace-nowrap transition-colors ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium whitespace-nowrap transition-colors ${
                 pmsTab === 'rack'
-                  ? 'bg-[#C8A24A] text-[#0A0A0B] font-semibold'
-                  : 'text-[#F8F5F0]/75 hover:text-white'
+                  ? 'bg-[#09090B] text-white'
+                  : 'text-[#52525B] hover:text-[#09090B] hover:bg-[#F4F4F5]'
               }`}
             >
               <BedDouble className="w-3.5 h-3.5" />
-              Room Rack &amp; Folios
+              Room Rack
+            </button>
+            <button
+              type="button"
+              data-testid="pms-tab-tape-chart"
+              onClick={() => setPmsTab('tape_chart')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium whitespace-nowrap transition-colors ${
+                pmsTab === 'tape_chart'
+                  ? 'bg-[#09090B] text-white'
+                  : 'text-[#52525B] hover:text-[#09090B] hover:bg-[#F4F4F5]'
+              }`}
+            >
+              <CalendarRange className="w-3.5 h-3.5" />
+              Tape Chart (7D)
             </button>
             <button
               type="button"
               data-testid="pms-tab-night-audit"
               onClick={() => setPmsTab('night_audit')}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium whitespace-nowrap transition-colors ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium whitespace-nowrap transition-colors ${
                 pmsTab === 'night_audit'
-                  ? 'bg-[#C8A24A] text-[#0A0A0B] font-semibold'
-                  : 'text-[#F8F5F0]/75 hover:text-white'
+                  ? 'bg-[#09090B] text-white'
+                  : 'text-[#52525B] hover:text-[#09090B] hover:bg-[#F4F4F5]'
               }`}
             >
               <Moon className="w-3.5 h-3.5" />
-              Night Audit Summary
+              Night Audit
+            </button>
+            <button
+              type="button"
+              data-testid="pms-tab-kyc-vault"
+              onClick={() => setPmsTab('kyc_vault')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium whitespace-nowrap transition-colors ${
+                pmsTab === 'kyc_vault'
+                  ? 'bg-[#09090B] text-white'
+                  : 'text-[#52525B] hover:text-[#09090B] hover:bg-[#F4F4F5]'
+              }`}
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              ID &amp; KYC Vault ({kycVaultRecords.length})
             </button>
           </div>
 
@@ -531,57 +678,123 @@ export function RoomRackPMS() {
             type="button"
             data-testid="open-walkin-btn"
             onClick={() => openWalkInModal()}
-            className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#C8A24A] text-[#0A0A0B] hover:bg-[#E6CA7E] transition-colors text-xs font-semibold uppercase tracking-[0.14em] whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-[#09090B] text-white hover:bg-[#27272A] transition-colors text-xs font-medium whitespace-nowrap"
           >
             <UserPlus className="w-3.5 h-3.5" />
-            New Walk-In / Reservation
+            New Walk-In
           </button>
         </div>
       </div>
 
-      {pmsTab === 'night_audit' ? (
+      {pmsTab === 'tape_chart' ? (
+        <RoomTapeChart
+          rooms={state.rooms}
+          roomCategories={state.roomCategories}
+          businessDate={state.businessDate}
+          onSelectRoom={(roomNum) => setSelectedRoomNumber(roomNum)}
+          onBookSlot={(roomNum, checkInDate) => openWalkInModal(roomNum, checkInDate)}
+        />
+      ) : pmsTab === 'night_audit' ? (
         <NightAuditSummaryPanel
           contextModule="pms"
           onAuditCompleted={(msg) => setActionToast(msg)}
         />
+      ) : pmsTab === 'kyc_vault' ? (
+        <KycVaultPanel />
       ) : (
         <>
-          {/* Status Filter Ribbon */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => setStatusFilter('all')}
-            className={`px-3 py-1.5 text-xs border transition-colors whitespace-nowrap ${
-              statusFilter === 'all'
-                ? 'bg-[#C8A24A] text-[#0A0A0B] border-[#C8A24A] font-semibold'
-                : 'bg-[#141416] text-[#F8F5F0]/75 border-[#C8A24A]/20 hover:border-[#C8A24A]/50'
-            }`}
-          >
-            All ({state.rooms.length})
-          </button>
-          {(Object.keys(STATUS_META) as RoomStatus[]).map((st) => (
-            <button
-              key={st}
-              type="button"
-              onClick={() => setStatusFilter(st)}
-              className={`px-3 py-1.5 text-xs border transition-colors whitespace-nowrap tabular-nums ${
-                statusFilter === st
-                  ? 'bg-[#C8A24A] text-[#0A0A0B] border-[#C8A24A] font-semibold'
-                  : 'bg-[#141416] text-[#F8F5F0]/75 border-[#C8A24A]/20 hover:border-[#C8A24A]/50'
-              }`}
-            >
-              {STATUS_META[st].label} ({statusCounts[st]})
-            </button>
-          ))}
-        </div>
+          {/* Status Filter & Front Desk Queue Ribbon */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setStatusFilter('all');
+                  setQueueFilter('none');
+                }}
+                className={`px-3 py-1.5 rounded-md text-xs border transition-colors whitespace-nowrap ${
+                  statusFilter === 'all' && queueFilter === 'none'
+                    ? 'bg-[#09090B] text-white border-[#09090B] font-medium'
+                    : 'bg-white text-[#52525B] border-[#E4E4E7] hover:border-[#09090B] hover:text-[#09090B]'
+                }`}
+              >
+                All ({state.rooms.length})
+              </button>
+              {(Object.keys(STATUS_META) as RoomStatus[]).map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => {
+                    setStatusFilter(st);
+                    setQueueFilter('none');
+                  }}
+                  className={`px-3 py-1.5 rounded-md text-xs border transition-colors whitespace-nowrap tabular-nums ${
+                    statusFilter === st && queueFilter === 'none'
+                      ? 'bg-[#09090B] text-white border-[#09090B] font-medium'
+                      : 'bg-white text-[#52525B] border-[#E4E4E7] hover:border-[#09090B] hover:text-[#09090B]'
+                  }`}
+                >
+                  {STATUS_META[st].label} ({statusCounts[st]})
+                </button>
+              ))}
+
+              {/* Actionable Front Desk Queue Shortcuts */}
+              {operationalQueues.arrivalsDueRooms.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStatusFilter('all');
+                    setQueueFilter(queueFilter === 'arrivals' ? 'none' : 'arrivals');
+                  }}
+                  className={`px-2.5 py-1.5 rounded-md text-xs border transition-colors whitespace-nowrap tabular-nums ${
+                    queueFilter === 'arrivals'
+                      ? 'bg-sky-700 text-white border-sky-700 font-medium'
+                      : 'bg-sky-50 text-sky-900 border-sky-200 hover:border-sky-500'
+                  }`}
+                >
+                  Arrivals Due ({operationalQueues.arrivalsDueRooms.length})
+                </button>
+              )}
+              {operationalQueues.departuresDueRooms.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStatusFilter('all');
+                    setQueueFilter(queueFilter === 'departures' ? 'none' : 'departures');
+                  }}
+                  className={`px-2.5 py-1.5 rounded-md text-xs border transition-colors whitespace-nowrap tabular-nums ${
+                    queueFilter === 'departures'
+                      ? 'bg-amber-700 text-white border-amber-700 font-medium'
+                      : 'bg-amber-50 text-amber-900 border-amber-200 hover:border-amber-500'
+                  }`}
+                >
+                  Departures Due ({operationalQueues.departuresDueRooms.length})
+                </button>
+              )}
+              {operationalQueues.kycPendingRooms.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStatusFilter('all');
+                    setQueueFilter(queueFilter === 'kyc_pending' ? 'none' : 'kyc_pending');
+                  }}
+                  className={`px-2.5 py-1.5 rounded-md text-xs border transition-colors whitespace-nowrap tabular-nums ${
+                    queueFilter === 'kyc_pending'
+                      ? 'bg-amber-700 text-white border-amber-700 font-medium'
+                      : 'bg-amber-50 text-amber-900 border-amber-200 hover:border-amber-500'
+                  }`}
+                >
+                  ID Pending ({operationalQueues.kycPendingRooms.length})
+                </button>
+              )}
+            </div>
 
         {actionToast && (
           <motion.div
             initial={{ opacity: 0, y: -6, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             transition={BILLING_ITEM_SPRING}
-            className="flex items-center gap-2 px-3 py-1.5 bg-emerald-950/60 border border-emerald-500/40 text-xs text-emerald-300"
+            className="flex items-center gap-2 px-3 py-1.5 rounded-md bg-emerald-50 border border-emerald-200 text-xs text-emerald-900"
           >
             <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
             <span>{actionToast}</span>
@@ -589,7 +802,7 @@ export function RoomRackPMS() {
               type="button"
               onClick={() => setActionToast(null)}
               aria-label="Dismiss message"
-              className="ml-1 text-emerald-200/70 hover:text-white"
+              className="ml-1 text-emerald-800/70 hover:text-[#09090B]"
             >
               <X className="w-3 h-3" />
             </button>
@@ -617,27 +830,40 @@ export function RoomRackPMS() {
       />
 
       {/* Floor-by-Floor Room Grid */}
-      <div className="space-y-6">
+      <div className="space-y-5">
         {floors.map((floor) => {
-          const floorRooms = state.rooms.filter(
-            (r) => r.floor === floor && (statusFilter === 'all' || r.status === statusFilter)
-          );
+          const floorRooms = state.rooms.filter((r) => {
+            if (r.floor !== floor) return false;
+            if (queueFilter === 'arrivals') {
+              return operationalQueues.arrivalsDueRooms.some((q) => q.number === r.number);
+            }
+            if (queueFilter === 'departures') {
+              return operationalQueues.departuresDueRooms.some((q) => q.number === r.number);
+            }
+            if (queueFilter === 'kyc_pending') {
+              return operationalQueues.kycPendingRooms.some((q) => q.number === r.number);
+            }
+            if (queueFilter === 'frro_pending') {
+              return operationalQueues.frroPendingRooms.some((q) => q.number === r.number);
+            }
+            return statusFilter === 'all' || r.status === statusFilter;
+          });
           if (floorRooms.length === 0) return null;
           const catInfo = state.roomCategories.find((c) => c.id === floorRooms[0].categoryId);
           const rp = state.ratePlans.find((r) => r.categoryId === floorRooms[0].categoryId);
 
           return (
-            <div key={floor} className="space-y-3">
-              <div className="flex items-center justify-between text-xs text-[#F8F5F0]/60">
-                <span className="uppercase tracking-[0.18em] text-[#C8A24A]">
+            <div key={floor} className="space-y-2.5">
+              <div className="flex items-center justify-between text-xs text-[#52525B]">
+                <span className="font-semibold text-[#09090B]">
                   Floor 0{floor} · {catInfo?.name}
                 </span>
-                <span className="font-mono tabular-nums">
-                  Live BAR Rack: {formatINR(rp?.rackRate ?? catInfo?.tariff ?? 0)}/night
+                <span className="font-mono text-[11px] tabular-nums">
+                  BAR {formatINR(rp?.rackRate ?? catInfo?.tariff ?? 0)}/night
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                 {floorRooms.map((room) => {
                   const meta = STATUS_META[room.status];
                   const folio = calculateRoomFolioSummary(room);
@@ -647,47 +873,60 @@ export function RoomRackPMS() {
                       type="button"
                       data-testid={`room-card-${room.number}`}
                       onClick={() => setSelectedRoomNumber(room.number)}
-                      className={`text-left p-5 border transition-colors hover:border-[#C8A24A] ${meta.bg} ${meta.border}`}
+                      className={`text-left p-4 rounded-lg border transition-colors hover:border-[#09090B] ${meta.bg} ${meta.border}`}
                     >
                       <div className="flex items-center justify-between">
-                        <span className="font-mono text-2xl font-semibold text-[#F8F5F0] tabular-nums">
+                        <span className="font-mono text-xl font-semibold text-[#09090B] tabular-nums">
                           {room.number}
                         </span>
-                        <span className={`text-[11px] font-medium uppercase tracking-wider ${meta.text}`}>
+                        <span className={`text-[10px] font-semibold uppercase tracking-wide ${meta.text}`}>
                           {meta.label}
                         </span>
                       </div>
 
                       {room.currentGuest ? (
-                        <div className="mt-4 pt-3 border-t border-white/10 space-y-1">
+                        <div className="mt-3 pt-2.5 border-t border-[#E4E4E7] space-y-1">
                           <div className="flex items-center justify-between gap-2">
-                            <p className="text-sm font-medium text-[#F8F5F0] truncate">
+                            <p className="text-xs font-semibold text-[#09090B] truncate">
                               {room.currentGuest.guestName}
                             </p>
                             {room.currentGuest.mealPlan && (
-                              <span className="font-mono text-[10px] px-1.5 py-0.5 bg-[#0A0A0B] border border-[#C8A24A]/30 text-[#E6CA7E] shrink-0">
+                              <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-white border border-[#E4E4E7] text-[#09090B] shrink-0">
                                 {room.currentGuest.mealPlan}
                               </span>
                             )}
                           </div>
-                          <p className="text-[11px] font-mono text-[#F8F5F0]/55 tabular-nums truncate">
-                            {room.currentGuest.bookingSource ?? 'Direct'} · Out: {room.currentGuest.checkOut}
+                          <p className="text-[11px] font-mono text-[#71717A] tabular-nums truncate">
+                            {room.currentGuest.bookingSource ?? 'Direct'} · Out {room.currentGuest.checkOut}
                           </p>
-                          <div className="flex items-center justify-between pt-2 text-xs tabular-nums">
-                            <span className="text-[#F8F5F0]/55">Pending Folio</span>
+                          <div className="flex items-center justify-between pt-1 text-[10px]">
+                            {room.currentGuest.kycStatus === 'verified' ? (
+                              <span className="inline-flex items-center gap-1 text-emerald-700 font-medium">
+                                <Lock className="w-2.5 h-2.5" />
+                                KYC Verified
+                                {room.currentGuest.citizenType === 'international' ? ' · FRRO' : ''}
+                              </span>
+                            ) : room.status === 'reserved' ? (
+                              <span className="text-amber-700 font-medium">ID Check at Arrival</span>
+                            ) : (
+                              <span className="text-[#71717A]">Legacy Desk KYC</span>
+                            )}
+                          </div>
+                          <div className="flex items-center justify-between pt-1 text-xs tabular-nums">
+                            <span className="text-[#71717A]">Balance</span>
                             <SpringCurrencyCounter
                               value={folio.pendingBalance}
-                              className="font-mono text-[#C8A24A] font-semibold"
+                              className="font-mono text-[#09090B] font-semibold"
                             />
                           </div>
                         </div>
                       ) : (
-                        <div className="mt-4 pt-3 border-t border-white/10 text-xs text-[#F8F5F0]/50">
+                        <div className="mt-3 pt-2.5 border-t border-[#E4E4E7] text-xs text-[#71717A]">
                           {room.status === 'vacant_clean'
-                            ? 'Ready for express walk-in or OTA booking'
+                            ? 'Ready for walk-in or reservation'
                             : room.status === 'housekeeping'
-                            ? 'Dirty turnover · click to inspect & release'
-                            : 'Blocked for Engineering maintenance'}
+                            ? 'Dirty · click to inspect & release'
+                            : 'Blocked for maintenance'}
                         </div>
                       )}
                     </button>
@@ -709,10 +948,10 @@ export function RoomRackPMS() {
           aria-modal="true"
           aria-labelledby="walkin-modal-title"
         >
-          <div className="w-full max-w-3xl bg-[#141416] text-[#F8F5F0] border border-[#C8A24A]/45 max-h-[92vh] overflow-y-auto shadow-2xl">
-            <div className="sticky top-0 z-10 flex items-center justify-between px-6 py-4 bg-[#0A0A0B] border-b border-[#C8A24A]/25">
+          <div className="w-full max-w-3xl bg-white text-[#09090B] border border-[#09090B]/45 max-h-[92vh] overflow-y-auto shadow-2xl">
+            <div className="sticky top-0 z-10 flex items-center justify-between px-6 py-4 bg-[#FAFAFA] border-b border-[#D4D4D8]">
               <div>
-                <p className="text-[10px] uppercase tracking-[0.22em] text-[#C8A24A]">
+                <p className="text-[10px] uppercase tracking-[0.22em] text-[#09090B]">
                   Front Office PMS · Guest Registration Card (GRC)
                 </p>
                 <h3 id="walkin-modal-title" className="font-serif text-2xl mt-0.5">
@@ -723,7 +962,7 @@ export function RoomRackPMS() {
                 type="button"
                 onClick={() => setShowNewResModal(false)}
                 aria-label="Close registration modal"
-                className="p-2 text-[#F8F5F0]/65 hover:text-[#F8F5F0]"
+                className="p-2 text-[#52525B] hover:text-[#09090B]"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -731,14 +970,14 @@ export function RoomRackPMS() {
 
             <form onSubmit={handleSubmitWalkIn} className="p-6 space-y-5 text-xs">
               {/* Mode Toggle */}
-              <div className="grid grid-cols-2 gap-2 bg-[#0A0A0B] p-1 border border-[#C8A24A]/20">
+              <div className="grid grid-cols-2 gap-2 bg-[#FAFAFA] p-1 border border-[#D4D4D8]">
                 <button
                   type="button"
                   onClick={() => setResMode('walkin')}
                   className={`py-2.5 uppercase tracking-[0.16em] font-semibold transition-colors ${
                     resMode === 'walkin'
-                      ? 'bg-[#C8A24A] text-[#0A0A0B]'
-                      : 'text-[#F8F5F0]/70 hover:text-white'
+                      ? 'bg-[#09090B] text-white'
+                      : 'text-[#52525B] hover:text-[#09090B]'
                   }`}
                 >
                   Express Walk-In (Instant Check-In)
@@ -748,8 +987,8 @@ export function RoomRackPMS() {
                   onClick={() => setResMode('reservation')}
                   className={`py-2.5 uppercase tracking-[0.16em] font-semibold transition-colors ${
                     resMode === 'reservation'
-                      ? 'bg-[#C8A24A] text-[#0A0A0B]'
-                      : 'text-[#F8F5F0]/70 hover:text-white'
+                      ? 'bg-[#09090B] text-white'
+                      : 'text-[#52525B] hover:text-[#09090B]'
                   }`}
                 >
                   Advance Reservation Hold
@@ -759,12 +998,12 @@ export function RoomRackPMS() {
               {/* Stay, Room & Rate Plan */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-[#F8F5F0]/65 mb-1">Assign Vacant Room *</label>
+                  <label className="block text-[#52525B] mb-1">Assign Vacant Room *</label>
                   <select
                     aria-label="Assign Vacant Room"
                     value={selectedModalRoom?.number ?? ''}
                     onChange={(e) => setResRoomNumber(e.target.value)}
-                    className="w-full px-3 py-2.5 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                    className="w-full px-3 py-2.5 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
                   >
                     {vacantCleanRooms.map((r) => {
                       const c = state.roomCategories.find((cat) => cat.id === r.categoryId);
@@ -778,12 +1017,12 @@ export function RoomRackPMS() {
                 </div>
 
                 <div>
-                  <label className="block text-[#F8F5F0]/65 mb-1">Booking Source / Channel</label>
+                  <label className="block text-[#52525B] mb-1">Booking Source / Channel</label>
                   <select
                     aria-label="Booking Source"
                     value={resBookingSource}
                     onChange={(e) => setResBookingSource(e.target.value as BookingSource)}
-                    className="w-full px-3 py-2.5 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                    className="w-full px-3 py-2.5 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
                   >
                     {BOOKING_SOURCES.map((src) => (
                       <option key={src} value={src}>
@@ -794,12 +1033,12 @@ export function RoomRackPMS() {
                 </div>
 
                 <div>
-                  <label className="block text-[#F8F5F0]/65 mb-1">Meal Plan (Tariff Plan)</label>
+                  <label className="block text-[#52525B] mb-1">Meal Plan (Tariff Plan)</label>
                   <select
                     aria-label="Meal Plan"
                     value={resMealPlan}
                     onChange={(e) => setResMealPlan(e.target.value as MealPlan)}
-                    className="w-full px-3 py-2.5 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                    className="w-full px-3 py-2.5 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
                   >
                     {(Object.keys(MEAL_PLAN_INFO) as MealPlan[]).map((mp) => (
                       <option key={mp} value={mp}>
@@ -810,30 +1049,30 @@ export function RoomRackPMS() {
                 </div>
 
                 <div>
-                  <label className="block text-[#F8F5F0]/65 mb-1">Check-In Date</label>
+                  <label className="block text-[#52525B] mb-1">Check-In Date</label>
                   <input
                     type="date"
                     aria-label="Check-In Date"
                     value={resCheckIn}
                     onChange={(e) => setResCheckIn(e.target.value)}
-                    className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                    className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-[#F8F5F0]/65 mb-1">Check-Out Date</label>
+                  <label className="block text-[#52525B] mb-1">Check-Out Date</label>
                   <input
                     type="date"
                     aria-label="Check-Out Date"
                     value={resCheckOut}
                     onChange={(e) => setResCheckOut(e.target.value)}
-                    className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                    className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
                   />
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="block text-[#F8F5F0]/65 mb-1">Adults</label>
+                    <label className="block text-[#52525B] mb-1">Adults</label>
                     <input
                       type="number"
                       min={1}
@@ -841,11 +1080,11 @@ export function RoomRackPMS() {
                       aria-label="Adults"
                       value={resAdults}
                       onChange={(e) => setResAdults(Number(e.target.value))}
-                      className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                      className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
                     />
                   </div>
                   <div>
-                    <label className="block text-[#F8F5F0]/65 mb-1">Children</label>
+                    <label className="block text-[#52525B] mb-1">Children</label>
                     <input
                       type="number"
                       min={0}
@@ -853,25 +1092,25 @@ export function RoomRackPMS() {
                       aria-label="Children"
                       value={resChildren}
                       onChange={(e) => setResChildren(Number(e.target.value))}
-                      className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                      className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
                     />
                   </div>
                 </div>
               </div>
 
-              {/* Guest KYC & Contact Details */}
-              <div className="border-t border-white/10 pt-4 space-y-3">
-                <p className="text-[10px] uppercase tracking-[0.2em] text-[#C8A24A]">
-                  Guest KYC, Nationality &amp; Corporate GSTIN Details
+              {/* Guest Contact, Pre-Onboarding KYC Verification & Corporate Details */}
+              <div className="border-t border-[#E4E4E7] pt-4 space-y-3.5">
+                <p className="text-[10px] uppercase tracking-[0.2em] text-[#09090B]">
+                  Guest Contact, Mandatory ID / Passport Check &amp; Corporate GSTIN
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                   <div className="sm:col-span-2">
-                    <label className="block text-[#F8F5F0]/65 mb-1">Title</label>
+                    <label className="block text-[#52525B] mb-1">Title</label>
                     <select
                       aria-label="Salutation"
                       value={resSalutation}
                       onChange={(e) => setResSalutation(e.target.value as Salutation)}
-                      className="w-full px-2.5 py-2.5 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                      className="w-full px-2.5 py-2.5 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
                     >
                       {SALUTATIONS.map((s) => (
                         <option key={s} value={s}>
@@ -881,108 +1120,102 @@ export function RoomRackPMS() {
                     </select>
                   </div>
                   <div className="sm:col-span-5">
-                    <label className="block text-[#F8F5F0]/65 mb-1">Guest Full Name *</label>
+                    <label className="block text-[#52525B] mb-1">Guest Full Name *</label>
                     <input
                       type="text"
                       required
                       placeholder="e.g. Debapriya Majumdar"
                       aria-label="Guest Full Name"
                       value={resGuestName}
-                      onChange={(e) => setResGuestName(e.target.value)}
-                      className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                      onChange={(e) => {
+                        setResGuestName(e.target.value);
+                        setKycVerification(null);
+                      }}
+                      className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
                     />
                   </div>
                   <div className="sm:col-span-5">
-                    <label className="block text-[#F8F5F0]/65 mb-1">Mobile Phone *</label>
+                    <label className="block text-[#52525B] mb-1">
+                      {kycForm.citizenType === 'international'
+                        ? 'International Contact Number *'
+                        : 'Indian Mobile Phone *'}
+                    </label>
                     <input
                       type="tel"
                       required
-                      placeholder="10-digit mobile number"
+                      placeholder={
+                        kycForm.citizenType === 'international'
+                          ? 'e.g. +44 7700 900123'
+                          : '10-digit Indian mobile number'
+                      }
                       aria-label="Mobile Phone"
                       value={resPhone}
                       onChange={(e) => setResPhone(e.target.value)}
-                      className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                      className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
                     />
                   </div>
+                </div>
 
-                  <div className="sm:col-span-4">
-                    <label className="block text-[#F8F5F0]/65 mb-1">Email Address</label>
+                {/* Embedded Indian Citizen ID & International Passport + Visa + MRZ Engine */}
+                <GuestKycVerificationFields
+                  guestName={resGuestName}
+                  businessDate={state.businessDate}
+                  checkOutDate={resCheckOut}
+                  form={kycForm}
+                  onChange={(next) => {
+                    setKycForm(next);
+                    setKycVerification(null);
+                    setKycLastInput(null);
+                  }}
+                  verification={kycVerification}
+                  onVerifiedResult={(res, inp) => {
+                    setKycVerification(res);
+                    setKycLastInput(inp);
+                    if (res.passed) setResError(null);
+                  }}
+                />
+
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                  <div className="sm:col-span-3">
+                    <label className="block text-[#52525B] mb-1">Email Address</label>
                     <input
                       type="email"
                       placeholder="guest@domain.com"
                       aria-label="Email Address"
                       value={resEmail}
                       onChange={(e) => setResEmail(e.target.value)}
-                      className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                      className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
                     />
                   </div>
-                  <div className="sm:col-span-4">
-                    <label className="block text-[#F8F5F0]/65 mb-1">Government ID Proof *</label>
-                    <select
-                      aria-label="Government ID Proof"
-                      value={resIdType}
-                      onChange={(e) => setResIdType(e.target.value as IdProofType)}
-                      className="w-full px-3 py-2.5 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
-                    >
-                      {ID_PROOF_TYPES.map((t) => (
-                        <option key={t} value={t}>
-                          {t}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="sm:col-span-4">
-                    <label className="block text-[#F8F5F0]/65 mb-1">ID Document Number *</label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="e.g. XXXX-XXXX-9102 / Passport No."
-                      aria-label="ID Document Number"
-                      value={resIdNumber}
-                      onChange={(e) => setResIdNumber(e.target.value)}
-                      className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0] font-mono"
-                    />
-                  </div>
-
-                  <div className="sm:col-span-4">
-                    <label className="block text-[#F8F5F0]/65 mb-1">Company Name (Optional)</label>
+                  <div className="sm:col-span-3">
+                    <label className="block text-[#52525B] mb-1">Company Name (Opt.)</label>
                     <input
                       type="text"
                       placeholder="e.g. ONGC Tripura Asset"
                       aria-label="Company Name"
                       value={resCompanyName}
                       onChange={(e) => setResCompanyName(e.target.value)}
-                      className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                      className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
                     />
                   </div>
                   <div className="sm:col-span-4">
-                    <label className="block text-[#F8F5F0]/65 mb-1">Corporate GSTIN (B2B Invoice)</label>
+                    <label className="block text-[#52525B] mb-1">Corporate GSTIN (B2B Invoice)</label>
                     <input
                       type="text"
                       placeholder="e.g. 16AAACO1598A1Z1"
                       aria-label="Corporate GSTIN"
                       value={resCompanyGstin}
                       onChange={(e) => setResCompanyGstin(e.target.value)}
-                      className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0] font-mono uppercase"
+                      className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B] font-mono uppercase"
                     />
                   </div>
                   <div className="sm:col-span-2">
-                    <label className="block text-[#F8F5F0]/65 mb-1">Nationality</label>
-                    <input
-                      type="text"
-                      aria-label="Nationality"
-                      value={resNationality}
-                      onChange={(e) => setResNationality(e.target.value)}
-                      className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
-                    />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="block text-[#F8F5F0]/65 mb-1">VIP Tier</label>
+                    <label className="block text-[#52525B] mb-1">VIP Tier</label>
                     <select
                       aria-label="VIP Tier"
                       value={resVipTier}
                       onChange={(e) => setResVipTier(e.target.value as GuestVipTier)}
-                      className="w-full px-2.5 py-2.5 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                      className="w-full px-2.5 py-2.5 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
                     >
                       {VIP_TIERS.map((tier) => (
                         <option key={tier} value={tier}>
@@ -995,9 +1228,9 @@ export function RoomRackPMS() {
               </div>
 
               {/* Rate Override, Advance & Live Tariff Summary */}
-              <div className="border-t border-white/10 pt-4 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+              <div className="border-t border-[#E4E4E7] pt-4 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
                 <div className="sm:col-span-3">
-                  <label className="block text-[#F8F5F0]/65 mb-1">
+                  <label className="block text-[#52525B] mb-1">
                     Custom Nightly Tariff ₹ (Opt.)
                   </label>
                   <input
@@ -1006,27 +1239,27 @@ export function RoomRackPMS() {
                     aria-label="Custom Nightly Tariff"
                     value={resCustomRate}
                     onChange={(e) => setResCustomRate(e.target.value)}
-                    className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0] font-mono"
+                    className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B] font-mono"
                   />
                 </div>
                 <div className="sm:col-span-3">
-                  <label className="block text-[#F8F5F0]/65 mb-1">Advance Deposit ₹</label>
+                  <label className="block text-[#52525B] mb-1">Advance Deposit ₹</label>
                   <input
                     type="number"
                     min={0}
                     aria-label="Advance Deposit"
                     value={resAdvancePaid}
                     onChange={(e) => setResAdvancePaid(e.target.value)}
-                    className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0] font-mono"
+                    className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B] font-mono"
                   />
                 </div>
                 <div className="sm:col-span-3">
-                  <label className="block text-[#F8F5F0]/65 mb-1">Advance Mode</label>
+                  <label className="block text-[#52525B] mb-1">Advance Mode</label>
                   <select
                     aria-label="Advance Mode"
                     value={resAdvanceMode}
                     onChange={(e) => setResAdvanceMode(e.target.value as PaymentMethod)}
-                    className="w-full px-3 py-2.5 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                    className="w-full px-3 py-2.5 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
                   >
                     <option value="UPI">UPI</option>
                     <option value="Card">Card</option>
@@ -1034,18 +1267,18 @@ export function RoomRackPMS() {
                     <option value="Bank Transfer">Bank Transfer</option>
                   </select>
                 </div>
-                <div className="sm:col-span-3 bg-[#0A0A0B] border border-[#C8A24A]/35 p-2.5 text-right tabular-nums">
-                  <p className="text-[10px] text-[#F8F5F0]/55">
+                <div className="sm:col-span-3 bg-[#FAFAFA] border border-[#D4D4D8] p-2.5 text-right tabular-nums">
+                  <p className="text-[10px] text-[#52525B]">
                     {modalRatePreview.nights}N × {formatINR(modalRatePreview.nightly)} +{' '}
                     {modalRatePreview.gstRate}% GST
                   </p>
-                  <p className="font-mono text-base font-semibold text-[#C8A24A]">
+                  <p className="font-mono text-base font-semibold text-[#09090B]">
                     {formatINR(modalRatePreview.total)}
                   </p>
                 </div>
 
                 <div className="sm:col-span-12">
-                  <label className="block text-[#F8F5F0]/65 mb-1">
+                  <label className="block text-[#52525B] mb-1">
                     Special Guest Requests / Arrival Notes
                   </label>
                   <input
@@ -1054,31 +1287,36 @@ export function RoomRackPMS() {
                     aria-label="Special Guest Requests"
                     value={resSpecialReq}
                     onChange={(e) => setResSpecialReq(e.target.value)}
-                    className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                    className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
                   />
                 </div>
               </div>
 
               {resError && (
-                <p className="p-3 bg-red-950/50 border border-red-500/40 text-red-300">{resError}</p>
+                <p className="p-3 bg-rose-50 border border-rose-300 text-rose-800">{resError}</p>
               )}
 
-              <div className="flex items-center justify-end gap-3 pt-2 border-t border-white/10">
+              <div className="flex items-center justify-end gap-3 pt-2 border-t border-[#E4E4E7]">
                 <button
                   type="button"
                   onClick={() => setShowNewResModal(false)}
-                  className="px-4 py-2.5 text-[#F8F5F0]/65 hover:text-white"
+                  className="px-4 py-2.5 text-[#52525B] hover:text-[#09090B]"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   data-testid="submit-walkin-btn"
-                  className="px-6 py-2.5 bg-[#C8A24A] text-[#0A0A0B] font-semibold uppercase tracking-[0.14em] hover:bg-[#E6CA7E] transition-colors"
+                  disabled={resSealing || (resMode === 'walkin' && !kycVerification?.passed)}
+                  className="px-6 py-2.5 bg-[#09090B] text-white font-semibold uppercase tracking-[0.14em] hover:bg-[#27272A] transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                 >
-                  {resMode === 'walkin'
-                    ? `Complete Walk-In & Issue Key`
-                    : `Confirm Reservation Hold`}
+                  {resSealing
+                    ? 'Encrypting KYC & Onboarding...'
+                    : resMode === 'walkin'
+                      ? kycVerification?.passed
+                        ? 'Seal Encrypted KYC & Issue Key'
+                        : 'Verify ID First to Issue Key'
+                      : 'Confirm Reservation Hold'}
                 </button>
               </div>
             </form>
@@ -1094,11 +1332,11 @@ export function RoomRackPMS() {
           aria-modal="true"
           aria-labelledby="folio-drawer-title"
         >
-          <div className="w-full max-w-2xl bg-[#141416] text-[#F8F5F0] h-full overflow-y-auto border-l border-[#C8A24A]/35 flex flex-col">
+          <div className="w-full max-w-2xl bg-white text-[#09090B] h-full overflow-y-auto border-l border-[#D4D4D8] flex flex-col">
             {/* Drawer Header */}
-            <div className="sticky top-0 z-10 flex items-center justify-between px-6 py-5 bg-[#0A0A0B] border-b border-[#C8A24A]/25">
+            <div className="sticky top-0 z-10 flex items-center justify-between px-6 py-5 bg-[#FAFAFA] border-b border-[#D4D4D8]">
               <div>
-                <p className="text-[11px] uppercase tracking-[0.2em] text-[#C8A24A]">
+                <p className="text-[11px] uppercase tracking-[0.2em] text-[#09090B]">
                   Unified Guest Folio · {STATUS_META[selectedRoom.status].label}
                 </p>
                 <h3 id="folio-drawer-title" className="font-serif text-2xl mt-0.5 tabular-nums">
@@ -1110,7 +1348,7 @@ export function RoomRackPMS() {
                 type="button"
                 onClick={() => setSelectedRoomNumber(null)}
                 aria-label="Close guest folio"
-                className="p-2 text-[#F8F5F0]/70 hover:text-[#F8F5F0]"
+                className="p-2 text-[#52525B] hover:text-[#09090B]"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1122,11 +1360,25 @@ export function RoomRackPMS() {
                 {selectedRoom.status === 'reserved' && (
                   <button
                     type="button"
-                    onClick={() => checkInRoom(selectedRoom.number)}
-                    className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#C8A24A] text-[#0A0A0B] text-xs font-semibold uppercase tracking-[0.14em] hover:bg-[#A88332]"
+                    data-testid="pms-checkin-guest-btn"
+                    onClick={() => {
+                      if (
+                        selectedRoom.currentGuest?.kycStatus === 'verified' &&
+                        selectedRoom.currentGuest?.kycVaultRecordId
+                      ) {
+                        checkInRoom(selectedRoom.number);
+                        setActionToast(`Checked in verified guest for Room ${selectedRoom.number}`);
+                      } else {
+                        setKycGateRoomNumber(selectedRoom.number);
+                      }
+                    }}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#09090B] text-white text-xs font-semibold uppercase tracking-[0.14em] hover:bg-[#27272A]"
                   >
                     <KeyRound className="w-3.5 h-3.5" />
-                    Check-In Guest
+                    {selectedRoom.currentGuest?.kycStatus === 'verified' &&
+                    selectedRoom.currentGuest?.kycVaultRecordId
+                      ? 'Check-In Guest'
+                      : 'Verify ID & Check-In'}
                   </button>
                 )}
 
@@ -1149,7 +1401,7 @@ export function RoomRackPMS() {
                         setSelectedRoomNumber(null);
                         openWalkInModal(selectedRoom.number);
                       }}
-                      className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#C8A24A] text-[#0A0A0B] text-xs font-semibold uppercase tracking-[0.14em] hover:bg-[#E6CA7E]"
+                      className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#09090B] text-white text-xs font-semibold uppercase tracking-[0.14em] hover:bg-[#09090B]"
                     >
                       <UserPlus className="w-3.5 h-3.5" />
                       Walk-In Check-In Here
@@ -1157,14 +1409,14 @@ export function RoomRackPMS() {
                     <button
                       type="button"
                       onClick={() => updateRoomStatus(selectedRoom.number, 'housekeeping')}
-                      className="inline-flex items-center gap-2 px-4 py-2.5 border border-amber-500/40 text-amber-300 text-xs uppercase tracking-[0.14em] hover:bg-amber-950/40"
+                      className="inline-flex items-center gap-2 px-4 py-2.5 border border-amber-300 text-amber-900 text-xs uppercase tracking-[0.14em] hover:bg-amber-50"
                     >
                       Flag Housekeeping
                     </button>
                     <button
                       type="button"
                       onClick={() => updateRoomStatus(selectedRoom.number, 'maintenance')}
-                      className="inline-flex items-center gap-2 px-4 py-2.5 border border-red-500/40 text-red-300 text-xs uppercase tracking-[0.14em] hover:bg-red-950/40"
+                      className="inline-flex items-center gap-2 px-4 py-2.5 border border-rose-300 text-rose-800 text-xs uppercase tracking-[0.14em] hover:bg-rose-50"
                     >
                       <Wrench className="w-3.5 h-3.5" />
                       Put in Maintenance
@@ -1176,63 +1428,109 @@ export function RoomRackPMS() {
               {selectedRoom.currentGuest ? (
                 <>
                   {/* Rich Guest KYC & Stay Card */}
-                  <div className="bg-[#0A0A0B] border border-[#C8A24A]/20 p-5 space-y-3 text-xs">
+                  <div className="bg-[#FAFAFA] border border-[#D4D4D8] p-5 space-y-3 text-xs">
                     <div className="grid grid-cols-2 gap-4">
                       <div>
-                        <p className="text-[#F8F5F0]/50">Primary Guest</p>
-                        <p className="text-sm font-medium text-[#F8F5F0] mt-0.5">
+                        <p className="text-[#71717A]">Primary Guest</p>
+                        <p className="text-sm font-medium text-[#09090B] mt-0.5">
                           {selectedRoom.currentGuest.salutation ? `${selectedRoom.currentGuest.salutation} ` : ''}
                           {selectedRoom.currentGuest.guestName}
                         </p>
-                        <p className="font-mono text-[#C8A24A] mt-0.5 tabular-nums">
+                        <p className="font-mono text-[#09090B] mt-0.5 tabular-nums">
                           {selectedRoom.currentGuest.phone}
                         </p>
                       </div>
                       <div>
-                        <p className="text-[#F8F5F0]/50">Reservation &amp; Source</p>
-                        <p className="font-mono text-sm text-[#F8F5F0] mt-0.5">
+                        <p className="text-[#71717A]">Reservation &amp; Source</p>
+                        <p className="font-mono text-sm text-[#09090B] mt-0.5">
                           {selectedRoom.currentGuest.bookingId}
                         </p>
-                        <p className="text-[#F8F5F0]/60 mt-0.5 tabular-nums">
+                        <p className="text-[#52525B] mt-0.5 tabular-nums">
                           {selectedRoom.currentGuest.checkIn} → {selectedRoom.currentGuest.checkOut} (
                           {selectedRoom.currentGuest.nights}N)
                         </p>
                       </div>
                     </div>
 
-                    <div className="pt-3 border-t border-white/10 grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+                    <div className="pt-3 border-t border-[#E4E4E7] grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
                       <div>
-                        <span className="text-[#F8F5F0]/45 block">Channel</span>
-                        <span className="text-[#F8F5F0]">
+                        <span className="text-[#71717A] block">Channel</span>
+                        <span className="text-[#09090B]">
                           {selectedRoom.currentGuest.bookingSource ?? 'Direct'}
                         </span>
                       </div>
                       <div>
-                        <span className="text-[#F8F5F0]/45 block">Meal Plan</span>
-                        <span className="text-[#E6CA7E] font-mono">
+                        <span className="text-[#71717A] block">Meal Plan</span>
+                        <span className="text-[#09090B] font-mono">
                           {selectedRoom.currentGuest.mealPlan ?? 'EP'}
                         </span>
                       </div>
                       <div>
-                        <span className="text-[#F8F5F0]/45 block">KYC Proof</span>
-                        <span className="text-[#F8F5F0] font-mono">
-                          {selectedRoom.currentGuest.idProofNumber ?? 'Verified'}
+                        <span className="text-[#71717A] block">KYC Proof (Masked)</span>
+                        <span className="text-[#09090B] font-mono">
+                          {selectedRoom.currentGuest.idProofType
+                            ? `${selectedRoom.currentGuest.idProofType} · `
+                            : ''}
+                          {selectedRoom.currentGuest.idProofNumber ?? 'Pending'}
                         </span>
                       </div>
                       <div>
-                        <span className="text-[#F8F5F0]/45 block">VIP Tier</span>
-                        <span className="text-[#E6CA7E]">
+                        <span className="text-[#71717A] block">VIP Tier</span>
+                        <span className="text-[#09090B]">
                           {selectedRoom.currentGuest.vipTier ?? 'Standard'}
                         </span>
                       </div>
                     </div>
 
+                    {/* Encrypted KYC & FRRO Compliance Strip */}
+                    <div className="pt-2.5 border-t border-[#E4E4E7] flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {selectedRoom.currentGuest.kycStatus === 'verified' ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 font-medium">
+                            <Lock className="w-3 h-3" />
+                            KYC Verified · AES-256-GCM
+                            {typeof selectedRoom.currentGuest.kycScore === 'number'
+                              ? ` (${selectedRoom.currentGuest.kycScore}/100)`
+                              : ''}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-900 font-medium">
+                            <ShieldCheck className="w-3 h-3" />
+                            Verification Required Before Key Issue
+                          </span>
+                        )}
+
+                        {selectedRoom.currentGuest.citizenType === 'international' && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-sky-50 border border-sky-200 text-sky-900 font-medium">
+                            <Globe className="w-3 h-3" />
+                            {selectedRoom.currentGuest.nationality || 'International'} · FRRO{' '}
+                            {selectedRoom.currentGuest.frroStatus === 'filed'
+                              ? 'Filed'
+                              : 'Form C Required'}
+                          </span>
+                        )}
+                      </div>
+
+                      {selectedRoom.currentGuest.kycVaultRecordId && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedRoomNumber(null);
+                            setPmsTab('kyc_vault');
+                          }}
+                          className="text-[11px] font-medium text-[#09090B] underline hover:text-[#52525B]"
+                        >
+                          Open Encrypted Vault
+                        </button>
+                      )}
+                    </div>
+
                     {selectedRoom.currentGuest.companyGstin && (
-                      <div className="pt-2 border-t border-white/10 flex items-center justify-between text-[11px]">
-                        <span className="text-[#F8F5F0]/55">
+                      <div className="pt-2 border-t border-[#E4E4E7] flex items-center justify-between text-[11px]">
+                        <span className="text-[#52525B]">
                           Corporate: {selectedRoom.currentGuest.companyName}
                         </span>
-                        <span className="font-mono text-emerald-300">
+                        <span className="font-mono text-emerald-800">
                           GSTIN: {selectedRoom.currentGuest.companyGstin}
                         </span>
                       </div>
@@ -1242,18 +1540,18 @@ export function RoomRackPMS() {
                   {/* Itemized Folio Ledger */}
                   <div>
                     <div className="flex items-center justify-between mb-3">
-                      <p className="text-xs uppercase tracking-[0.18em] text-[#C8A24A]">
+                      <p className="text-xs uppercase tracking-[0.18em] text-[#09090B]">
                         Live Folio Ledger (Room + Auto-Synced F&amp;B)
                       </p>
                       <SpringCountBadge
                         count={selectedRoom.folioCharges.length}
                         suffix=" Line Items"
                         testId="folio-line-item-count"
-                        className="font-mono text-[11px] text-[#F8F5F0]/55"
+                        className="font-mono text-[11px] text-[#52525B]"
                       />
                     </div>
 
-                    <div className="border border-[#C8A24A]/20 divide-y divide-[#C8A24A]/15 bg-[#0A0A0B] max-h-56 overflow-y-auto overflow-x-hidden">
+                    <div className="border border-[#D4D4D8] divide-y divide-[#E4E4E7] bg-[#FAFAFA] max-h-56 overflow-y-auto overflow-x-hidden">
                       <AnimatePresence initial={false}>
                         {selectedRoom.folioCharges.map((ch) => (
                           <motion.div
@@ -1266,15 +1564,15 @@ export function RoomRackPMS() {
                             className="p-3.5 flex items-start justify-between gap-3 text-xs"
                           >
                             <div>
-                              <p className="text-[#F8F5F0] font-medium">{ch.description}</p>
-                              <p className="text-[#F8F5F0]/50 mt-0.5 tabular-nums">
+                              <p className="text-[#09090B] font-medium">{ch.description}</p>
+                              <p className="text-[#71717A] mt-0.5 tabular-nums">
                                 {ch.date} · {ch.category.toUpperCase()} · GST {ch.gstRate}% (
                                 {formatINR(ch.gstAmount)})
                               </p>
                             </div>
                             <span
                               className={`font-mono text-sm tabular-nums shrink-0 ${
-                                ch.total < 0 ? 'text-emerald-400' : 'text-[#F8F5F0]'
+                                ch.total < 0 ? 'text-emerald-700' : 'text-[#09090B]'
                               }`}
                             >
                               {formatINR(ch.total)}
@@ -1286,8 +1584,8 @@ export function RoomRackPMS() {
                   </div>
 
                   {/* Front Office Folio Operations Tabs */}
-                  <div className="bg-[#0A0A0B] border border-[#C8A24A]/25 p-4 space-y-4">
-                    <div className="flex flex-wrap gap-1.5 border-b border-white/10 pb-3">
+                  <div className="bg-[#FAFAFA] border border-[#D4D4D8] p-4 space-y-4">
+                    <div className="flex flex-wrap gap-1.5 border-b border-[#E4E4E7] pb-3">
                       {[
                         { id: 'charge', label: 'Post Charge', icon: PlusCircle },
                         { id: 'advance', label: 'Record Advance', icon: CreditCard },
@@ -1308,8 +1606,8 @@ export function RoomRackPMS() {
                             }
                             className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] border transition-colors ${
                               active
-                                ? 'bg-[#C8A24A] text-[#0A0A0B] border-[#C8A24A] font-semibold'
-                                : 'bg-[#141416] text-[#F8F5F0]/75 border-white/10 hover:border-[#C8A24A]/50'
+                                ? 'bg-[#09090B] text-white border-[#09090B] font-semibold'
+                                : 'bg-white text-[#27272A] border-[#E4E4E7] hover:border-[#09090B]/45'
                             }`}
                           >
                             <Icon className="w-3 h-3" />
@@ -1328,7 +1626,7 @@ export function RoomRackPMS() {
                             aria-label="Service charge description"
                             value={serviceDesc}
                             onChange={(e) => setServiceDesc(e.target.value)}
-                            className="sm:col-span-6 px-3 py-2 bg-[#141416] border border-[#C8A24A]/25 text-xs text-[#F8F5F0]"
+                            className="sm:col-span-6 px-3 py-2 bg-white border border-[#D4D4D8] text-xs text-[#09090B]"
                           />
                           <input
                             type="number"
@@ -1336,13 +1634,13 @@ export function RoomRackPMS() {
                             aria-label="Service charge amount in INR"
                             value={serviceAmount}
                             onChange={(e) => setServiceAmount(e.target.value)}
-                            className="sm:col-span-3 px-3 py-2 bg-[#141416] border border-[#C8A24A]/25 text-xs text-[#F8F5F0]"
+                            className="sm:col-span-3 px-3 py-2 bg-white border border-[#D4D4D8] text-xs text-[#09090B]"
                           />
                           <select
                             aria-label="GST rate percentage"
                             value={serviceGst}
                             onChange={(e) => setServiceGst(Number(e.target.value))}
-                            className="sm:col-span-3 px-2 py-2 bg-[#141416] border border-[#C8A24A]/25 text-xs text-[#F8F5F0]"
+                            className="sm:col-span-3 px-2 py-2 bg-white border border-[#D4D4D8] text-xs text-[#09090B]"
                           >
                             <option value={5}>5% GST</option>
                             <option value={12}>12% GST</option>
@@ -1353,7 +1651,7 @@ export function RoomRackPMS() {
                           type="submit"
                           data-testid="post-folio-charge-btn"
                           whileTap={BILLING_TAP_SPRING}
-                          className="px-4 py-2 text-xs font-semibold uppercase tracking-[0.14em] bg-[#1F1D18] border border-[#C8A24A]/45 text-[#C8A24A] hover:bg-[#C8A24A] hover:text-[#0A0A0B]"
+                          className="px-4 py-2 text-xs font-semibold uppercase tracking-[0.14em] bg-[#F4F4F5] border border-[#09090B]/45 text-[#09090B] hover:bg-[#09090B] hover:text-white"
                         >
                           Post Charge to Room {selectedRoom.number}
                         </motion.button>
@@ -1368,13 +1666,13 @@ export function RoomRackPMS() {
                           aria-label="Advance payment amount"
                           value={advanceAmt}
                           onChange={(e) => setAdvanceAmt(e.target.value)}
-                          className="sm:col-span-5 px-3 py-2 bg-[#141416] border border-[#C8A24A]/25 text-xs text-[#F8F5F0] font-mono"
+                          className="sm:col-span-5 px-3 py-2 bg-white border border-[#D4D4D8] text-xs text-[#09090B] font-mono"
                         />
                         <select
                           aria-label="Advance payment mode"
                           value={advanceMode}
                           onChange={(e) => setAdvanceMode(e.target.value as PaymentMethod)}
-                          className="sm:col-span-4 px-3 py-2 bg-[#141416] border border-[#C8A24A]/25 text-xs text-[#F8F5F0]"
+                          className="sm:col-span-4 px-3 py-2 bg-white border border-[#D4D4D8] text-xs text-[#09090B]"
                         >
                           <option value="UPI">UPI</option>
                           <option value="Card">Card</option>
@@ -1398,7 +1696,7 @@ export function RoomRackPMS() {
                           aria-label="Extra nights to extend"
                           value={extendNights}
                           onChange={(e) => setExtendNights(Number(e.target.value))}
-                          className="px-3 py-2 bg-[#141416] border border-[#C8A24A]/25 text-xs text-[#F8F5F0]"
+                          className="px-3 py-2 bg-white border border-[#D4D4D8] text-xs text-[#09090B]"
                         >
                           <option value={1}>Extend +1 Night</option>
                           <option value={2}>Extend +2 Nights</option>
@@ -1406,7 +1704,7 @@ export function RoomRackPMS() {
                         </select>
                         <button
                           type="submit"
-                          className="px-4 py-2 bg-[#C8A24A] text-[#0A0A0B] text-xs font-semibold uppercase tracking-wider hover:bg-[#E6CA7E]"
+                          className="px-4 py-2 bg-[#09090B] text-white text-xs font-semibold uppercase tracking-wider hover:bg-[#09090B]"
                         >
                           Confirm Stay Extension &amp; Post Tariff
                         </button>
@@ -1419,7 +1717,7 @@ export function RoomRackPMS() {
                           aria-label="Target vacant clean room"
                           value={transferTargetRoom}
                           onChange={(e) => setTransferTargetRoom(e.target.value)}
-                          className="flex-1 min-w-[200px] px-3 py-2 bg-[#141416] border border-[#C8A24A]/25 text-xs text-[#F8F5F0]"
+                          className="flex-1 min-w-[200px] px-3 py-2 bg-white border border-[#D4D4D8] text-xs text-[#09090B]"
                         >
                           <option value="">Select target Vacant Clean room...</option>
                           {vacantCleanRooms.map((r) => (
@@ -1432,7 +1730,7 @@ export function RoomRackPMS() {
                         <button
                           type="submit"
                           disabled={!transferTargetRoom}
-                          className="px-4 py-2 bg-[#C8A24A] disabled:opacity-40 text-[#0A0A0B] text-xs font-semibold uppercase tracking-wider"
+                          className="px-4 py-2 bg-[#09090B] disabled:opacity-40 text-white text-xs font-semibold uppercase tracking-wider"
                         >
                           Transfer Guest &amp; Folio
                         </button>
@@ -1447,7 +1745,7 @@ export function RoomRackPMS() {
                           aria-label="Discount allowance amount"
                           value={discountAmt}
                           onChange={(e) => setDiscountAmt(e.target.value)}
-                          className="sm:col-span-3 px-3 py-2 bg-[#141416] border border-[#C8A24A]/25 text-xs text-[#F8F5F0] font-mono"
+                          className="sm:col-span-3 px-3 py-2 bg-white border border-[#D4D4D8] text-xs text-[#09090B] font-mono"
                         />
                         <input
                           type="text"
@@ -1455,11 +1753,11 @@ export function RoomRackPMS() {
                           aria-label="Discount reason"
                           value={discountReason}
                           onChange={(e) => setDiscountReason(e.target.value)}
-                          className="sm:col-span-6 px-3 py-2 bg-[#141416] border border-[#C8A24A]/25 text-xs text-[#F8F5F0]"
+                          className="sm:col-span-6 px-3 py-2 bg-white border border-[#D4D4D8] text-xs text-[#09090B]"
                         />
                         <button
                           type="submit"
-                          className="sm:col-span-3 py-2 bg-[#1F1D18] border border-[#C8A24A]/50 text-[#E6CA7E] hover:bg-[#C8A24A] hover:text-[#0A0A0B] text-xs font-semibold uppercase tracking-wider"
+                          className="sm:col-span-3 py-2 bg-[#F4F4F5] border border-[#09090B]/45 text-[#09090B] hover:bg-[#09090B] hover:text-white text-xs font-semibold uppercase tracking-wider"
                         >
                           Apply Credit
                         </button>
@@ -1470,30 +1768,30 @@ export function RoomRackPMS() {
                   {/* Folio Summary with Spring-Physics Currency Counters */}
                   <div
                     data-testid="folio-summary-panel"
-                    className="bg-[#0A0A0B] border border-[#C8A24A]/35 p-5 space-y-2 text-sm"
+                    className="bg-[#FAFAFA] border border-[#D4D4D8] p-5 space-y-2 text-sm"
                   >
-                    <div className="flex justify-between text-[#F8F5F0]/70">
+                    <div className="flex justify-between text-[#52525B]">
                       <span>Room &amp; Enhancements (Pre-Tax)</span>
                       <SpringCurrencyCounter
                         value={selectedFolio.roomSubtotal + selectedFolio.otherSubtotal}
                         className="font-mono"
                       />
                     </div>
-                    <div className="flex justify-between text-[#F8F5F0]/70">
+                    <div className="flex justify-between text-[#52525B]">
                       <span>Restaurant &amp; In-Room Dining (Pre-Tax)</span>
                       <SpringCurrencyCounter
                         value={selectedFolio.fnbSubtotal}
                         className="font-mono"
                       />
                     </div>
-                    <div className="flex justify-between text-xs text-[#F8F5F0]/55">
+                    <div className="flex justify-between text-xs text-[#52525B]">
                       <span>Total Indian GST (CGST + SGST)</span>
                       <SpringCurrencyCounter
                         value={selectedFolio.totalGst}
                         className="font-mono"
                       />
                     </div>
-                    <div className="flex justify-between pt-2 border-t border-[#C8A24A]/20 font-medium">
+                    <div className="flex justify-between pt-2 border-t border-[#D4D4D8] font-medium">
                       <span>Grand Total</span>
                       <SpringCurrencyCounter
                         value={selectedFolio.grandTotal}
@@ -1501,26 +1799,26 @@ export function RoomRackPMS() {
                         className="font-mono"
                       />
                     </div>
-                    <div className="flex justify-between text-xs text-emerald-400">
+                    <div className="flex justify-between text-xs text-emerald-700">
                       <span>Advance Paid</span>
                       <SpringCurrencyCounter
                         value={selectedFolio.advancePaid}
                         prefix="-"
                         testId="folio-advance-paid"
-                        className="font-mono text-emerald-400"
-                        highlightOnIncrease="text-emerald-300"
-                        highlightOnDecrease="text-emerald-300"
+                        className="font-mono text-emerald-700"
+                        highlightOnIncrease="text-emerald-800"
+                        highlightOnDecrease="text-emerald-800"
                       />
                     </div>
-                    <div className="flex items-baseline justify-between pt-3 border-t border-[#C8A24A]/30">
-                      <span className="text-xs uppercase tracking-[0.16em] text-[#C8A24A]">
+                    <div className="flex items-baseline justify-between pt-3 border-t border-[#D4D4D8]">
+                      <span className="text-xs uppercase tracking-[0.16em] text-[#09090B]">
                         Pending Balance
                       </span>
                       <SpringCurrencyCounter
                         value={selectedFolio.pendingBalance}
                         showDelta
                         testId="folio-pending-balance"
-                        className="font-serif text-3xl text-[#C8A24A]"
+                        className="font-serif text-3xl text-[#09090B]"
                       />
                     </div>
                   </div>
@@ -1531,7 +1829,7 @@ export function RoomRackPMS() {
                       type="button"
                       data-testid="open-checkout-invoice-btn"
                       onClick={openCheckoutInvoiceModal}
-                      className="inline-flex items-center justify-center gap-2 py-3.5 px-4 bg-[#C8A24A] text-[#0A0A0B] hover:bg-[#A88332] transition-colors text-xs font-semibold uppercase tracking-[0.14em]"
+                      className="inline-flex items-center justify-center gap-2 py-3.5 px-4 bg-[#09090B] text-white hover:bg-[#27272A] transition-colors text-xs font-semibold uppercase tracking-[0.14em]"
                     >
                       <FileText className="w-4 h-4" />
                       Checkout &amp; GST Invoice
@@ -1539,18 +1837,18 @@ export function RoomRackPMS() {
                     <button
                       type="button"
                       onClick={handleSendWhatsAppFolio}
-                      className="inline-flex items-center justify-center gap-2 py-3.5 px-4 border border-[#C8A24A]/45 text-[#F8F5F0] hover:bg-[#C8A24A]/15 transition-colors text-xs font-semibold uppercase tracking-[0.14em]"
+                      className="inline-flex items-center justify-center gap-2 py-3.5 px-4 border border-[#09090B]/45 text-[#09090B] hover:bg-[#F4F4F5] transition-colors text-xs font-semibold uppercase tracking-[0.14em]"
                     >
-                      <MessageCircle className="w-4 h-4 text-[#C8A24A]" />
+                      <MessageCircle className="w-4 h-4 text-[#09090B]" />
                       Send Bill on WhatsApp
                     </button>
                   </div>
                 </>
               ) : (
-                <div className="p-8 border border-dashed border-[#C8A24A]/25 text-center space-y-3">
-                  <CheckCircle2 className="w-7 h-7 text-[#C8A24A] mx-auto" />
-                  <p className="font-serif text-xl text-[#F8F5F0]">No Active Guest Folio</p>
-                  <p className="text-xs text-[#F8F5F0]/60">
+                <div className="p-8 border border-dashed border-[#D4D4D8] text-center space-y-3">
+                  <CheckCircle2 className="w-7 h-7 text-[#09090B] mx-auto" />
+                  <p className="font-serif text-xl text-[#09090B]">No Active Guest Folio</p>
+                  <p className="text-xs text-[#52525B]">
                     Click &ldquo;Walk-In Check-In Here&rdquo; above or reserve this suite from the Guest Portal.
                   </p>
                 </div>
@@ -1568,42 +1866,42 @@ export function RoomRackPMS() {
           aria-modal="true"
           aria-labelledby="gst-invoice-title"
         >
-          <div className="w-full max-w-3xl bg-[#F8F5F0] text-[#181715] border border-[#C8A24A] shadow-2xl max-h-[92vh] overflow-y-auto">
+          <div className="w-full max-w-3xl bg-white text-[#09090B] border border-[#09090B] shadow-2xl max-h-[92vh] overflow-y-auto">
             <div className="p-6 sm:p-8 space-y-5">
               {/* Statutory Header */}
-              <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#181715]/15 pb-5">
+              <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#D4D4D8] pb-5">
                 <div className="flex items-center gap-3">
-                  <div className="p-2 bg-[#0A0A0B]">
-                    <AurestaCrest className="w-7 h-10" />
+                  <div className="p-2 bg-[#FAFAFA]">
+                    <AurestaCrest monochrome className="w-7 h-10" />
                   </div>
                   <div>
                     <h3 id="gst-invoice-title" className="font-serif text-2xl font-semibold">
                       {state.propertyConfig.hotelName}
                     </h3>
-                    <p className="text-[11px] font-medium text-[#181715]/80">
+                    <p className="text-[11px] font-medium text-[#09090B]/80">
                       {state.propertyConfig.legalName}
                     </p>
-                    <p className="text-[11px] text-[#66625B]">
+                    <p className="text-[11px] text-[#52525B]">
                       {state.propertyConfig.address}, {state.propertyConfig.city},{' '}
                       {state.propertyConfig.state} {state.propertyConfig.pinCode}
                     </p>
-                    <p className="text-[11px] font-mono text-[#181715]/80 mt-0.5">
+                    <p className="text-[11px] font-mono text-[#09090B]/80 mt-0.5">
                       GSTIN: {state.propertyConfig.gstin} · FSSAI: {state.propertyConfig.fssaiNo}
                     </p>
                   </div>
                 </div>
                 <div className="text-right text-xs">
-                  <p className="uppercase tracking-[0.18em] text-[#A88332] font-semibold">
+                  <p className="uppercase tracking-[0.18em] text-[#27272A] font-semibold">
                     Tax Invoice (Original)
                   </p>
                   <p data-testid="tax-invoice-number" className="font-mono font-semibold mt-1">
                     {previewInvoiceNo}
                   </p>
-                  <p className="text-[#66625B] mt-0.5">
+                  <p className="text-[#52525B] mt-0.5">
                     Date: {state.businessDate} · State: {state.propertyConfig.stateCode} (
                     {state.propertyConfig.state})
                   </p>
-                  <p className="text-[11px] text-[#66625B]">
+                  <p className="text-[11px] text-[#52525B]">
                     Supply: {previewGstSplit.isInterState ? 'Inter-State (IGST)' : 'Intra-State (CGST + SGST)'}
                   </p>
                 </div>
@@ -1612,11 +1910,11 @@ export function RoomRackPMS() {
               {/* Guest & Stay Metadata */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs bg-[#EFEAE0] p-4">
                 <div>
-                  <p className="text-[#66625B] uppercase text-[10px] tracking-wider">Billed To</p>
+                  <p className="text-[#52525B] uppercase text-[10px] tracking-wider">Billed To</p>
                   <p className="text-sm font-semibold mt-0.5">{selectedRoom.currentGuest.guestName}</p>
                   <p className="mt-0.5">Phone: {selectedRoom.currentGuest.phone}</p>
                   {selectedRoom.currentGuest.idProofNumber && (
-                    <p className="text-[11px] text-[#66625B]">
+                    <p className="text-[11px] text-[#52525B]">
                       KYC: {selectedRoom.currentGuest.idProofType} ({selectedRoom.currentGuest.idProofNumber})
                     </p>
                   )}
@@ -1630,7 +1928,7 @@ export function RoomRackPMS() {
                   )}
                 </div>
                 <div className="sm:text-right tabular-nums">
-                  <p className="text-[#66625B]">
+                  <p className="text-[#52525B]">
                     Room {selectedRoom.number} · Plan: {selectedRoom.currentGuest.mealPlan ?? 'EP'}
                   </p>
                   <p className="mt-0.5">
@@ -1648,7 +1946,7 @@ export function RoomRackPMS() {
               {/* Line Items Table */}
               <table className="w-full text-xs border-collapse">
                 <thead>
-                  <tr className="border-b border-[#181715]/20 text-left text-[#66625B]">
+                  <tr className="border-b border-[#D4D4D8] text-left text-[#52525B]">
                     <th className="py-2 font-medium">Particulars</th>
                     <th className="py-2 font-medium text-right">Taxable ₹</th>
                     <th className="py-2 font-medium text-right">GST</th>
@@ -1672,15 +1970,15 @@ export function RoomRackPMS() {
               </table>
 
               {/* Tax Breakdown & Amount in Indian Words */}
-              <div className="border-t border-[#181715]/20 pt-4 space-y-1.5 text-xs tabular-nums">
+              <div className="border-t border-[#D4D4D8] pt-4 space-y-1.5 text-xs tabular-nums">
                 {previewGstSplit.isInterState ? (
                   <div className="flex justify-between">
-                    <span className="text-[#66625B]">IGST (Inter-State B2B Supply)</span>
+                    <span className="text-[#52525B]">IGST (Inter-State B2B Supply)</span>
                     <span className="font-mono">{formatINR(previewGstSplit.igst)}</span>
                   </div>
                 ) : (
                   <div className="flex justify-between">
-                    <span className="text-[#66625B]">CGST (50%) + SGST (50%)</span>
+                    <span className="text-[#52525B]">CGST (50%) + SGST (50%)</span>
                     <span className="font-mono">
                       {formatINR(previewGstSplit.cgst)} + {formatINR(previewGstSplit.sgst)} ={' '}
                       {formatINR(selectedFolio.totalGst)}
@@ -1697,7 +1995,7 @@ export function RoomRackPMS() {
                   />
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#66625B]">Advance Credited</span>
+                  <span className="text-[#52525B]">Advance Credited</span>
                   <SpringCurrencyCounter
                     value={selectedFolio.advancePaid}
                     prefix="-"
@@ -1706,7 +2004,7 @@ export function RoomRackPMS() {
                     highlightOnDecrease="text-emerald-700"
                   />
                 </div>
-                <div className="flex justify-between text-base font-semibold pt-2 border-t border-[#181715]/15">
+                <div className="flex justify-between text-base font-semibold pt-2 border-t border-[#D4D4D8]">
                   <span>Net Balance Due</span>
                   <SpringCurrencyCounter
                     value={selectedFolio.pendingBalance}
@@ -1722,9 +2020,9 @@ export function RoomRackPMS() {
               </div>
 
               {/* Bank & UPI Remittance Strip */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 bg-[#EFEAE0]/70 border border-[#181715]/10 text-[11px]">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 bg-[#EFEAE0]/70 border border-[#D4D4D8] text-[11px]">
                 <div>
-                  <p className="uppercase tracking-wider text-[#66625B] text-[10px]">
+                  <p className="uppercase tracking-wider text-[#52525B] text-[10px]">
                     Bank &amp; UPI Remittance
                   </p>
                   <p className="font-medium mt-0.5">
@@ -1735,19 +2033,19 @@ export function RoomRackPMS() {
                   </p>
                 </div>
                 <div className="sm:text-right">
-                  <p className="uppercase tracking-wider text-[#66625B] text-[10px]">
+                  <p className="uppercase tracking-wider text-[#52525B] text-[10px]">
                     Authorized Signatory
                   </p>
                   <p className="font-medium mt-0.5">{activeOperator.fullName}</p>
-                  <p className="text-[#66625B]">{activeOperator.role}</p>
+                  <p className="text-[#52525B]">{activeOperator.role}</p>
                 </div>
               </div>
 
               {/* Split-Tender / Bill-to-Company Settlement Engine */}
               {selectedFolio.pendingBalance > 0 && (
-                <div className="pt-4 border-t border-[#181715]/15 space-y-3">
+                <div className="pt-4 border-t border-[#D4D4D8] space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-semibold uppercase tracking-wider text-[#181715]">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-[#09090B]">
                       Settlement Mode ({formatINR(selectedFolio.pendingBalance)} Payable)
                     </span>
                     <button
@@ -1768,7 +2066,7 @@ export function RoomRackPMS() {
                           return next;
                         });
                       }}
-                      className="px-2.5 py-1 text-[11px] font-medium border border-[#181715]/30 bg-white hover:bg-[#EFEAE0]"
+                      className="px-2.5 py-1 text-[11px] font-medium border border-[#D4D4D8] bg-white hover:bg-[#EFEAE0]"
                     >
                       {splitMode ? 'Switch to Single Payment' : '+ Split Tender (2 Modes)'}
                     </button>
@@ -1785,14 +2083,14 @@ export function RoomRackPMS() {
 
                   <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 text-xs">
                     <div className={splitMode ? 'sm:col-span-4' : 'sm:col-span-5'}>
-                      <label className="block text-[10px] uppercase text-[#66625B] mb-1">
+                      <label className="block text-[10px] uppercase text-[#52525B] mb-1">
                         {splitMode ? 'Tender 1 Mode' : 'Payment Mode'}
                       </label>
                       <select
                         aria-label="Primary payment mode"
                         value={checkoutMethod}
                         onChange={(e) => setCheckoutMethod(e.target.value as PaymentMethod)}
-                        className="w-full px-2.5 py-2 bg-white border border-[#181715]/25"
+                        className="w-full px-2.5 py-2 bg-white border border-[#D4D4D8]"
                       >
                         {(
                           ['UPI', 'Card', 'Cash', 'Bank Transfer', 'Corporate Credit'] as PaymentMethod[]
@@ -1805,7 +2103,7 @@ export function RoomRackPMS() {
                     </div>
                     {splitMode && (
                       <div className="sm:col-span-2">
-                        <label className="block text-[10px] uppercase text-[#66625B] mb-1">
+                        <label className="block text-[10px] uppercase text-[#52525B] mb-1">
                           Amount 1 ₹
                         </label>
                         <input
@@ -1813,21 +2111,21 @@ export function RoomRackPMS() {
                           aria-label="Primary tender amount"
                           value={primaryTenderAmt}
                           onChange={(e) => setPrimaryTenderAmt(e.target.value)}
-                          className="w-full px-2.5 py-2 bg-white border border-[#181715]/25 font-mono"
+                          className="w-full px-2.5 py-2 bg-white border border-[#D4D4D8] font-mono"
                         />
                       </div>
                     )}
                     {splitMode && (
                       <>
                         <div className="sm:col-span-4">
-                          <label className="block text-[10px] uppercase text-[#66625B] mb-1">
+                          <label className="block text-[10px] uppercase text-[#52525B] mb-1">
                             Tender 2 Mode
                           </label>
                           <select
                             aria-label="Secondary payment mode"
                             value={secondaryMethod}
                             onChange={(e) => setSecondaryMethod(e.target.value as PaymentMethod)}
-                            className="w-full px-2.5 py-2 bg-white border border-[#181715]/25"
+                            className="w-full px-2.5 py-2 bg-white border border-[#D4D4D8]"
                           >
                             {(
                               ['Cash', 'UPI', 'Card', 'Bank Transfer', 'Corporate Credit'] as PaymentMethod[]
@@ -1839,7 +2137,7 @@ export function RoomRackPMS() {
                           </select>
                         </div>
                         <div className="sm:col-span-2">
-                          <label className="block text-[10px] uppercase text-[#66625B] mb-1">
+                          <label className="block text-[10px] uppercase text-[#52525B] mb-1">
                             Amount 2 ₹
                           </label>
                           <input
@@ -1847,14 +2145,14 @@ export function RoomRackPMS() {
                             aria-label="Secondary tender amount"
                             value={secondaryTenderAmt}
                             onChange={(e) => setSecondaryTenderAmt(e.target.value)}
-                            className="w-full px-2.5 py-2 bg-white border border-[#181715]/25 font-mono"
+                            className="w-full px-2.5 py-2 bg-white border border-[#D4D4D8] font-mono"
                           />
                         </div>
                       </>
                     )}
                     {!splitMode && (
                       <div className="sm:col-span-7">
-                        <label className="block text-[10px] uppercase text-[#66625B] mb-1">
+                        <label className="block text-[10px] uppercase text-[#52525B] mb-1">
                           UTR / Approval Code (Optional)
                         </label>
                         <input
@@ -1862,7 +2160,7 @@ export function RoomRackPMS() {
                           placeholder="e.g. UPI-43409281 / Card Auth #8821"
                           value={checkoutRef}
                           onChange={(e) => setCheckoutRef(e.target.value)}
-                          className="w-full px-2.5 py-2 bg-white border border-[#181715]/25 font-mono"
+                          className="w-full px-2.5 py-2 bg-white border border-[#D4D4D8] font-mono"
                         />
                       </div>
                     )}
@@ -1871,14 +2169,14 @@ export function RoomRackPMS() {
                   {(checkoutMethod === 'Corporate Credit' ||
                     (splitMode && secondaryMethod === 'Corporate Credit')) && (
                     <div className="text-xs">
-                      <label className="block text-[10px] uppercase text-[#66625B] mb-1">
+                      <label className="block text-[10px] uppercase text-[#52525B] mb-1">
                         Bill-to-Company Corporate Account (Auto-posts to Corporate AR)
                       </label>
                       <select
                         aria-label="Corporate billing account"
                         value={checkoutCorpId}
                         onChange={(e) => setCheckoutCorpId(e.target.value)}
-                        className="w-full px-3 py-2 bg-white border border-[#181715]/30"
+                        className="w-full px-3 py-2 bg-white border border-[#D4D4D8]"
                       >
                         <option value="">Select Corporate / TA Account...</option>
                         {state.corporateAccounts.map((corp) => (
@@ -1892,11 +2190,11 @@ export function RoomRackPMS() {
                 </div>
               )}
 
-              <div className="pt-4 border-t border-[#181715]/15 flex flex-wrap items-center justify-end gap-2.5">
+              <div className="pt-4 border-t border-[#D4D4D8] flex flex-wrap items-center justify-end gap-2.5">
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs uppercase tracking-wider border border-[#181715]/30 hover:bg-[#EFEAE0]"
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs uppercase tracking-wider border border-[#D4D4D8] hover:bg-[#EFEAE0]"
                 >
                   <Printer className="w-3.5 h-3.5" />
                   Print Invoice
@@ -1905,14 +2203,14 @@ export function RoomRackPMS() {
                   type="button"
                   data-testid="confirm-checkout-btn"
                   onClick={handleConfirmCheckout}
-                  className="px-5 py-2.5 text-xs font-semibold uppercase tracking-[0.14em] bg-[#0A0A0B] text-[#F8F5F0] hover:bg-[#C8A24A] hover:text-[#0A0A0B] transition-colors"
+                  className="px-5 py-2.5 text-xs font-semibold uppercase tracking-[0.14em] bg-[#FAFAFA] text-[#09090B] hover:bg-[#09090B] hover:text-white transition-colors"
                 >
                   Settle &amp; Checkout Room {selectedRoom.number}
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowInvoiceModal(false)}
-                  className="px-3 py-2.5 text-xs text-[#66625B] hover:text-[#181715]"
+                  className="px-3 py-2.5 text-xs text-[#52525B] hover:text-[#09090B]"
                 >
                   Cancel
                 </button>
@@ -1921,6 +2219,18 @@ export function RoomRackPMS() {
           </div>
         </div>
       )}
+
+      {/* MANDATORY PRE-CHECK-IN KYC GATE MODAL FOR RESERVED ROOMS */}
+      <PreCheckInKycModal
+        room={kycGateRoom}
+        onClose={() => setKycGateRoomNumber(null)}
+        onCompleted={(record, roomNumber) => {
+          setKycGateRoomNumber(null);
+          setActionToast(
+            `ID Verified (${record.documentType} ${record.maskedNumber}), Sealed in AES-256-GCM Vault & Checked In Room ${roomNumber}`
+          );
+        }}
+      />
     </div>
   );
 }

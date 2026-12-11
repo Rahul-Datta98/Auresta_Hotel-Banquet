@@ -32,24 +32,25 @@ export interface LocalDbStats {
 
 export function countHotelRecords(state: AurestaState): number {
   return (
-    state.rooms.length +
-    state.menuItems.length +
-    state.tables.length +
-    state.kots.length +
-    state.settledOrders.length +
-    state.banquetEvents.length +
-    state.guestProfiles.length +
-    state.corporateAccounts.length +
-    state.inventory.length +
-    state.vendors.length +
-    state.purchaseOrders.length +
-    state.ledgerEntries.length +
-    state.issuedInvoices.length +
-    state.nightAudits.length +
-    state.cashierShifts.length +
-    state.staffMembers.length +
-    state.maintenanceTickets.length +
-    state.lostAndFound.length
+    (state.rooms?.length ?? 0) +
+    (state.menuItems?.length ?? 0) +
+    (state.tables?.length ?? 0) +
+    (state.kots?.length ?? 0) +
+    (state.settledOrders?.length ?? 0) +
+    (state.banquetEvents?.length ?? 0) +
+    (state.guestProfiles?.length ?? 0) +
+    (state.corporateAccounts?.length ?? 0) +
+    (state.inventory?.length ?? 0) +
+    (state.vendors?.length ?? 0) +
+    (state.purchaseOrders?.length ?? 0) +
+    (state.ledgerEntries?.length ?? 0) +
+    (state.issuedInvoices?.length ?? 0) +
+    (state.nightAudits?.length ?? 0) +
+    (state.cashierShifts?.length ?? 0) +
+    (state.staffMembers?.length ?? 0) +
+    (state.maintenanceTickets?.length ?? 0) +
+    (state.lostAndFound?.length ?? 0) +
+    (state.conciergeRequests?.length ?? 0)
   );
 }
 

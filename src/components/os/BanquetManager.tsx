@@ -138,41 +138,39 @@ export function BanquetManager() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4 pb-5 border-b border-[#C8A24A]/20">
-        <div>
-          <p className="text-[11px] uppercase tracking-[0.22em] text-[#C8A24A]">
-            FX Sales &amp; Catering · Master Calendar &amp; Function Prospectus (BEO)
-          </p>
-          <h2 className="font-serif text-3xl text-[#F8F5F0] mt-1">
-            December 2026 Schedule, Contracts &amp; BEO Sheets
-          </h2>
+      {/* Software Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-[#E4E4E7]">
+        <div className="flex items-baseline gap-2.5">
+          <h1 className="text-xl font-semibold text-[#09090B] tracking-tight">Banquet &amp; BEO</h1>
+          <span className="font-mono text-xs text-[#71717A] tabular-nums">
+            {state.banquetEvents.length} events
+          </span>
         </div>
 
         <button
           type="button"
           onClick={() => setNewModalOpen(true)}
-          className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#C8A24A] text-[#0A0A0B] hover:bg-[#A88332] transition-colors text-xs font-semibold uppercase tracking-[0.14em]"
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-[#09090B] text-white hover:bg-[#27272A] transition-colors text-xs font-medium whitespace-nowrap"
         >
-          <Plus className="w-4 h-4" />
-          Schedule Banquet Event
+          <Plus className="w-3.5 h-3.5" />
+          New Event
         </button>
       </div>
 
       {/* Interactive Monthly Calendar Grid */}
-      <div className="bg-[#141416] border border-[#C8A24A]/20 p-5">
+      <div className="bg-white border border-[#D4D4D8] p-5">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-          <div className="flex items-center gap-2 text-sm text-[#F8F5F0]">
-            <Calendar className="w-4 h-4 text-[#C8A24A]" />
+          <div className="flex items-center gap-2 text-sm text-[#09090B]">
+            <Calendar className="w-4 h-4 text-[#09090B]" />
             <span className="font-serif text-xl">December 2026</span>
           </div>
-          <div className="flex items-center gap-4 text-[11px] text-[#F8F5F0]/60">
+          <div className="flex items-center gap-4 text-[11px] text-[#52525B]">
             <span>Morning · Evening · Full Day Slot Tracking</span>
             {selectedDate && (
               <button
                 type="button"
                 onClick={() => setSelectedDate(null)}
-                className="text-[#C8A24A] underline"
+                className="text-[#09090B] underline"
               >
                 Show All Dates
               </button>
@@ -180,7 +178,7 @@ export function BanquetManager() {
           </div>
         </div>
 
-        <div className="grid grid-cols-7 gap-1.5 text-center text-[10px] uppercase tracking-wider text-[#F8F5F0]/45 mb-2">
+        <div className="grid grid-cols-7 gap-1.5 text-center text-[10px] uppercase tracking-wider text-[#71717A] mb-2">
           {['Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun', 'Mon'].map((d) => (
             <div key={d} className="py-1">
               {d}
@@ -200,19 +198,19 @@ export function BanquetManager() {
                 onClick={() => setSelectedDate(isSelected ? null : iso)}
                 className={`min-h-[68px] p-2 border text-left transition-colors flex flex-col justify-between ${
                   isSelected
-                    ? 'bg-[#C8A24A]/20 border-[#C8A24A]'
+                    ? 'bg-[#F4F4F5] border-[#09090B]'
                     : dayEvents.length > 0
-                    ? 'bg-[#1D1B17] border-[#C8A24A]/45 hover:border-[#C8A24A]'
-                    : 'bg-[#0A0A0B] border-white/10 hover:border-[#C8A24A]/35'
+                    ? 'bg-[#1D1B17] border-[#09090B]/45 hover:border-[#09090B]'
+                    : 'bg-[#FAFAFA] border-[#E4E4E7] hover:border-[#D4D4D8]'
                 }`}
               >
-                <span className="font-mono text-xs text-[#F8F5F0]/80 tabular-nums">{day}</span>
+                <span className="font-mono text-xs text-[#27272A] tabular-nums">{day}</span>
                 {dayEvents.length > 0 && (
                   <div className="space-y-0.5">
                     {dayEvents.map((ev) => (
                       <p
                         key={ev.id}
-                        className="text-[10px] leading-tight text-[#C8A24A] truncate font-medium"
+                        className="text-[10px] leading-tight text-[#09090B] truncate font-medium"
                       >
                         {ev.slot} · {ev.eventType.split(' ')[0]}
                       </p>
@@ -227,14 +225,14 @@ export function BanquetManager() {
 
       {/* Catering & Contract Ledger */}
       <div className="space-y-4">
-        <p className="text-xs uppercase tracking-[0.18em] text-[#C8A24A]">
+        <p className="text-xs uppercase tracking-[0.18em] text-[#09090B]">
           {selectedDate ? `Scheduled Events on ${selectedDate}` : 'All Upcoming Banquet Contracts'} (
           {visibleEvents.length})
         </p>
 
         {visibleEvents.length === 0 ? (
-          <div className="bg-[#141416] border border-dashed border-[#C8A24A]/25 p-8 text-center">
-            <p className="text-sm text-[#F8F5F0]">
+          <div className="bg-white border border-dashed border-[#D4D4D8] p-8 text-center">
+            <p className="text-sm text-[#09090B]">
               No banquet bookings on {selectedDate}. All slots (Morning / Evening / Full Day) are open.
             </p>
             <button
@@ -243,7 +241,7 @@ export function BanquetManager() {
                 if (selectedDate) setDate(selectedDate);
                 setNewModalOpen(true);
               }}
-              className="mt-3 px-4 py-2 bg-[#C8A24A] text-[#0A0A0B] text-xs font-semibold uppercase tracking-wider"
+              className="mt-3 px-4 py-2 bg-[#09090B] text-white text-xs font-semibold uppercase tracking-wider"
             >
               Book {selectedDate}
             </button>
@@ -255,53 +253,53 @@ export function BanquetManager() {
               return (
                 <div
                   key={ev.id}
-                  className="bg-[#141416] border border-[#C8A24A]/25 p-5 space-y-4 flex flex-col justify-between"
+                  className="bg-white border border-[#D4D4D8] p-5 space-y-4 flex flex-col justify-between"
                 >
                   <div>
-                    <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-3">
+                    <div className="flex items-start justify-between gap-3 border-b border-[#E4E4E7] pb-3">
                       <div>
-                        <p className="text-[11px] font-mono text-[#C8A24A] tabular-nums">
+                        <p className="text-[11px] font-mono text-[#09090B] tabular-nums">
                           {ev.referenceCode} · {ev.date} ({ev.slot})
                         </p>
-                        <h3 className="font-serif text-2xl text-[#F8F5F0] mt-0.5">
+                        <h3 className="font-serif text-2xl text-[#09090B] mt-0.5">
                           {ev.clientName}
                         </h3>
-                        <p className="text-xs text-[#F8F5F0]/60 mt-0.5">
+                        <p className="text-xs text-[#52525B] mt-0.5">
                           {ev.eventType} · {BANQUET_LAYOUTS[ev.layoutId].name} · {ev.guestCount}{' '}
                           Guests
                         </p>
                       </div>
                       <span
                         className={`text-[11px] font-medium uppercase tracking-wider ${
-                          ev.status === 'Confirmed' ? 'text-emerald-400' : 'text-amber-300'
+                          ev.status === 'Confirmed' ? 'text-emerald-700' : 'text-amber-900'
                         }`}
                       >
                         {ev.status}
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-3 py-4 text-xs tabular-nums border-b border-white/10">
+                    <div className="grid grid-cols-3 gap-3 py-4 text-xs tabular-nums border-b border-[#E4E4E7]">
                       <div>
-                        <p className="text-[#F8F5F0]/50">Contract Value</p>
-                        <p className="font-mono text-sm text-[#F8F5F0] mt-1">
+                        <p className="text-[#71717A]">Contract Value</p>
+                        <p className="font-mono text-sm text-[#09090B] mt-1">
                           {formatINR(ev.totalContractValue)}
                         </p>
                       </div>
                       <div>
-                        <p className="text-[#F8F5F0]/50">Advance Paid</p>
-                        <p className="font-mono text-sm text-emerald-400 mt-1">
+                        <p className="text-[#71717A]">Advance Paid</p>
+                        <p className="font-mono text-sm text-emerald-700 mt-1">
                           {formatINR(ev.advanceReceived)}
                         </p>
                       </div>
                       <div>
-                        <p className="text-[#F8F5F0]/50">Balance Due</p>
-                        <p className="font-mono text-sm text-[#C8A24A] mt-1">
+                        <p className="text-[#71717A]">Balance Due</p>
+                        <p className="font-mono text-sm text-[#09090B] mt-1">
                           {formatINR(balanceDue)}
                         </p>
                       </div>
                     </div>
 
-                    <p className="text-xs text-[#F8F5F0]/60 mt-3">
+                    <p className="text-xs text-[#52525B] mt-3">
                       Catering: {CATERING_TIERS[ev.cateringTier].name} ({formatINR(ev.perPlateRate)}
                       /plate) · Decor: {DECOR_TIERS[ev.decorTier].name}
                     </p>
@@ -309,7 +307,7 @@ export function BanquetManager() {
 
                   {/* Custom Payment Bar */}
                   {balanceDue > 0 && (
-                    <div className="bg-[#0A0A0B] border border-white/10 p-3 flex flex-wrap items-center gap-2 text-xs">
+                    <div className="bg-[#FAFAFA] border border-[#E4E4E7] p-3 flex flex-wrap items-center gap-2 text-xs">
                       <input
                         type="number"
                         min={1}
@@ -320,7 +318,7 @@ export function BanquetManager() {
                         onChange={(e) =>
                           setPayAmountByEvent((prev) => ({ ...prev, [ev.id]: e.target.value }))
                         }
-                        className="flex-1 min-w-[120px] px-2.5 py-1.5 bg-[#141416] border border-[#C8A24A]/25 text-[#F8F5F0] font-mono"
+                        className="flex-1 min-w-[120px] px-2.5 py-1.5 bg-white border border-[#D4D4D8] text-[#09090B] font-mono"
                       />
                       <select
                         aria-label={`Payment mode for ${ev.referenceCode}`}
@@ -331,7 +329,7 @@ export function BanquetManager() {
                             [ev.id]: e.target.value as PaymentMethod,
                           }))
                         }
-                        className="px-2.5 py-1.5 bg-[#141416] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                        className="px-2.5 py-1.5 bg-white border border-[#D4D4D8] text-[#09090B]"
                       >
                         <option value="Bank Transfer">Bank Transfer</option>
                         <option value="UPI">UPI</option>
@@ -341,7 +339,7 @@ export function BanquetManager() {
                       <button
                         type="button"
                         onClick={() => handleCustomPayment(ev)}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 bg-[#C8A24A] text-[#0A0A0B] hover:bg-[#E6CA7E] font-semibold uppercase tracking-wider"
+                        className="inline-flex items-center gap-1 px-3 py-1.5 bg-[#09090B] text-white hover:bg-[#09090B] font-semibold uppercase tracking-wider"
                       >
                         <IndianRupee className="w-3 h-3" />
                         Credit
@@ -354,7 +352,7 @@ export function BanquetManager() {
                       type="button"
                       data-testid={`open-beo-${ev.referenceCode}`}
                       onClick={() => setBeoEvent(ev)}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#1F1D18] border border-[#C8A24A]/50 text-[#E6CA7E] hover:bg-[#C8A24A] hover:text-[#0A0A0B] transition-colors text-xs font-semibold"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#F4F4F5] border border-[#09090B]/45 text-[#09090B] hover:bg-[#09090B] hover:text-white transition-colors text-xs font-semibold"
                     >
                       <FileText className="w-3.5 h-3.5" />
                       Function Prospectus (BEO)
@@ -362,9 +360,9 @@ export function BanquetManager() {
                     <button
                       type="button"
                       onClick={() => handlePaymentReminder(ev)}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#0A0A0B] border border-white/20 text-[#F8F5F0] hover:border-[#C8A24A] transition-colors text-xs font-medium"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B] hover:border-[#09090B] transition-colors text-xs font-medium"
                     >
-                      <MessageCircle className="w-3.5 h-3.5 text-[#C8A24A]" />
+                      <MessageCircle className="w-3.5 h-3.5 text-[#09090B]" />
                       WhatsApp Reminder
                     </button>
                   </div>
@@ -383,21 +381,21 @@ export function BanquetManager() {
           aria-modal="true"
           aria-labelledby="beo-modal-title"
         >
-          <div className="w-full max-w-2xl bg-[#F8F5F0] text-[#181715] border border-[#C8A24A] max-h-[92vh] overflow-y-auto shadow-2xl">
+          <div className="w-full max-w-2xl bg-white text-[#09090B] border border-[#09090B] max-h-[92vh] overflow-y-auto shadow-2xl">
             <div className="p-6 sm:p-8 space-y-5 text-xs">
-              <div className="flex items-start justify-between border-b border-[#181715]/15 pb-4">
+              <div className="flex items-start justify-between border-b border-[#D4D4D8] pb-4">
                 <div className="flex items-center gap-3">
-                  <div className="p-2 bg-[#0A0A0B]">
-                    <AurestaCrest className="w-6 h-9" />
+                  <div className="p-2 bg-[#FAFAFA]">
+                    <AurestaCrest monochrome className="w-6 h-9" />
                   </div>
                   <div>
-                    <p className="uppercase tracking-[0.2em] text-[#A88332] font-semibold text-[10px]">
+                    <p className="uppercase tracking-[0.2em] text-[#27272A] font-semibold text-[10px]">
                       {state.propertyConfig.hotelName} · Banquet Event Order (BEO)
                     </p>
                     <h3 id="beo-modal-title" className="font-serif text-2xl font-semibold mt-0.5">
                       {beoEvent.clientName}
                     </h3>
-                    <p className="text-[10px] text-[#66625B] mt-0.5">
+                    <p className="text-[10px] text-[#52525B] mt-0.5">
                       {state.propertyConfig.address}, {state.propertyConfig.city},{' '}
                       {state.propertyConfig.state} {state.propertyConfig.pinCode} · GSTIN{' '}
                       {state.propertyConfig.gstin}
@@ -406,7 +404,7 @@ export function BanquetManager() {
                 </div>
                 <div className="text-right font-mono">
                   <p className="font-semibold">{beoEvent.referenceCode}</p>
-                  <p className="text-[#66625B]">
+                  <p className="text-[#52525B]">
                     {beoEvent.date} · {beoEvent.slot}
                   </p>
                 </div>
@@ -414,49 +412,49 @@ export function BanquetManager() {
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-[#EFEAE0] p-4">
                 <div>
-                  <span className="text-[#66625B] block">Event Type</span>
+                  <span className="text-[#52525B] block">Event Type</span>
                   <span className="font-semibold">{beoEvent.eventType}</span>
                 </div>
                 <div>
-                  <span className="text-[#66625B] block">Hall Layout</span>
+                  <span className="text-[#52525B] block">Hall Layout</span>
                   <span className="font-semibold">{BANQUET_LAYOUTS[beoEvent.layoutId].name}</span>
                 </div>
                 <div>
-                  <span className="text-[#66625B] block">Guaranteed Pax</span>
+                  <span className="text-[#52525B] block">Guaranteed Pax</span>
                   <span className="font-mono font-semibold">{beoEvent.guestCount} Guests</span>
                 </div>
                 <div>
-                  <span className="text-[#66625B] block">Client Contact</span>
+                  <span className="text-[#52525B] block">Client Contact</span>
                   <span className="font-mono">{beoEvent.phone}</span>
                 </div>
               </div>
 
               <div className="space-y-3">
-                <div className="border border-[#181715]/15 p-3.5">
-                  <p className="font-semibold uppercase tracking-wider text-[10px] text-[#A88332]">
+                <div className="border border-[#D4D4D8] p-3.5">
+                  <p className="font-semibold uppercase tracking-wider text-[10px] text-[#27272A]">
                     Culinary &amp; Kitchen Production Instructions
                   </p>
                   <p className="font-medium mt-1">
                     {CATERING_TIERS[beoEvent.cateringTier].name} ({formatINR(beoEvent.perPlateRate)}/plate)
                   </p>
-                  <p className="text-[#66625B] mt-0.5">
+                  <p className="text-[#52525B] mt-0.5">
                     {CATERING_TIERS[beoEvent.cateringTier].summary}
                   </p>
                 </div>
 
-                <div className="border border-[#181715]/15 p-3.5">
-                  <p className="font-semibold uppercase tracking-wider text-[10px] text-[#A88332]">
+                <div className="border border-[#D4D4D8] p-3.5">
+                  <p className="font-semibold uppercase tracking-wider text-[10px] text-[#27272A]">
                     Decor, Staging &amp; AV Engineering Brief
                   </p>
                   <p className="font-medium mt-1">{DECOR_TIERS[beoEvent.decorTier].name}</p>
-                  <p className="text-[#66625B] mt-0.5">
+                  <p className="text-[#52525B] mt-0.5">
                     {DECOR_TIERS[beoEvent.decorTier].summary} · Hall: {BANQUET_LAYOUTS[beoEvent.layoutId].dimensions}
                   </p>
                 </div>
 
                 {beoEvent.notes && (
-                  <div className="border border-[#181715]/15 p-3.5 bg-[#FFFDF8]">
-                    <p className="font-semibold uppercase tracking-wider text-[10px] text-[#A88332]">
+                  <div className="border border-[#D4D4D8] p-3.5 bg-[#FFFDF8]">
+                    <p className="font-semibold uppercase tracking-wider text-[10px] text-[#27272A]">
                       Special Host Directives
                     </p>
                     <p className="mt-1">{beoEvent.notes}</p>
@@ -464,22 +462,22 @@ export function BanquetManager() {
                 )}
               </div>
 
-              <div className="border-t border-[#181715]/20 pt-3 space-y-1.5 tabular-nums">
+              <div className="border-t border-[#D4D4D8] pt-3 space-y-1.5 tabular-nums">
                 <div className="flex justify-between">
-                  <span className="text-[#66625B]">Contract Total (Incl. GST)</span>
+                  <span className="text-[#52525B]">Contract Total (Incl. GST)</span>
                   <span className="font-mono font-semibold">{formatINR(beoEvent.totalContractValue)}</span>
                 </div>
                 <div className="flex justify-between text-emerald-700">
                   <span>Advance Credited</span>
                   <span className="font-mono">-{formatINR(beoEvent.advanceReceived)}</span>
                 </div>
-                <div className="flex justify-between text-sm font-semibold pt-2 border-t border-[#181715]/15">
+                <div className="flex justify-between text-sm font-semibold pt-2 border-t border-[#D4D4D8]">
                   <span>Balance Payable Prior to Event</span>
                   <span className="font-mono">
                     {formatINR(Math.max(0, beoEvent.totalContractValue - beoEvent.advanceReceived))}
                   </span>
                 </div>
-                <div className="pt-2 text-[10px] text-[#66625B] flex flex-wrap justify-between gap-2">
+                <div className="pt-2 text-[10px] text-[#52525B] flex flex-wrap justify-between gap-2">
                   <span>
                     Bank: {state.propertyConfig.bankName} · A/C {state.propertyConfig.bankAccountNo}{' '}
                     · IFSC {state.propertyConfig.bankIfsc}
@@ -488,11 +486,11 @@ export function BanquetManager() {
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-[#181715]/15">
+              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-[#D4D4D8]">
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#0A0A0B] text-[#F8F5F0] uppercase tracking-wider font-semibold"
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#FAFAFA] text-[#09090B] uppercase tracking-wider font-semibold"
                 >
                   <Printer className="w-3.5 h-3.5" />
                   Print BEO Sheet
@@ -500,7 +498,7 @@ export function BanquetManager() {
                 <button
                   type="button"
                   onClick={() => setBeoEvent(null)}
-                  className="px-4 py-2.5 border border-[#181715]/25 hover:bg-[#EFEAE0]"
+                  className="px-4 py-2.5 border border-[#D4D4D8] hover:bg-[#EFEAE0]"
                 >
                   Close
                 </button>
@@ -520,10 +518,10 @@ export function BanquetManager() {
         >
           <form
             onSubmit={handleCreateEvent}
-            className="w-full max-w-xl bg-[#141416] border border-[#C8A24A]/40 text-[#F8F5F0] p-6 space-y-4 max-h-[92vh] overflow-y-auto"
+            className="w-full max-w-xl bg-white border border-[#09090B]/45 text-[#09090B] p-6 space-y-4 max-h-[92vh] overflow-y-auto"
             noValidate
           >
-            <div className="flex items-center justify-between border-b border-[#C8A24A]/20 pb-3">
+            <div className="flex items-center justify-between border-b border-[#D4D4D8] pb-3">
               <h3 id="new-banquet-title" className="font-serif text-2xl">
                 Confirm New Banquet Slot
               </h3>
@@ -531,7 +529,7 @@ export function BanquetManager() {
                 type="button"
                 onClick={() => setNewModalOpen(false)}
                 aria-label="Close new banquet modal"
-                className="p-1.5 text-[#F8F5F0]/65 hover:text-[#F8F5F0]"
+                className="p-1.5 text-[#52525B] hover:text-[#09090B]"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -539,41 +537,41 @@ export function BanquetManager() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <div>
-                <label className="block text-[#F8F5F0]/65 mb-1">Client / Host Name *</label>
+                <label className="block text-[#52525B] mb-1">Client / Host Name *</label>
                 <input
                   type="text"
                   value={clientName}
                   onChange={(e) => setClientName(e.target.value)}
                   placeholder="e.g. Dutta Family Reception"
-                  className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                  className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
                 />
               </div>
               <div>
-                <label className="block text-[#F8F5F0]/65 mb-1">WhatsApp Phone *</label>
+                <label className="block text-[#52525B] mb-1">WhatsApp Phone *</label>
                 <input
                   type="tel"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   placeholder="98620 XXXXX"
-                  className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                  className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
                 />
               </div>
               <div>
-                <label className="block text-[#F8F5F0]/65 mb-1">Email Address</label>
+                <label className="block text-[#52525B] mb-1">Email Address</label>
                 <input
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="client@domain.com"
-                  className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                  className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
                 />
               </div>
               <div>
-                <label className="block text-[#F8F5F0]/65 mb-1">Hall Layout</label>
+                <label className="block text-[#52525B] mb-1">Hall Layout</label>
                 <select
                   value={layoutId}
                   onChange={(e) => setLayoutId(e.target.value as BanquetLayoutId)}
-                  className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                  className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
                 >
                   <option value="cluster">Cluster Banquet (350 pax)</option>
                   <option value="theatre">Theatre Style (500 pax)</option>
@@ -582,20 +580,20 @@ export function BanquetManager() {
                 </select>
               </div>
               <div>
-                <label className="block text-[#F8F5F0]/65 mb-1">Date</label>
+                <label className="block text-[#52525B] mb-1">Date</label>
                 <input
                   type="date"
                   value={date}
                   onChange={(e) => setDate(e.target.value)}
-                  className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0] [color-scheme:dark]"
+                  className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B] [color-scheme:dark]"
                 />
               </div>
               <div>
-                <label className="block text-[#F8F5F0]/65 mb-1">Slot</label>
+                <label className="block text-[#52525B] mb-1">Slot</label>
                 <select
                   value={slot}
                   onChange={(e) => setSlot(e.target.value as BanquetSlot)}
-                  className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                  className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
                 >
                   <option value="Morning">Morning</option>
                   <option value="Evening">Evening</option>
@@ -603,11 +601,11 @@ export function BanquetManager() {
                 </select>
               </div>
               <div>
-                <label className="block text-[#F8F5F0]/65 mb-1">Event Type</label>
+                <label className="block text-[#52525B] mb-1">Event Type</label>
                 <select
                   value={eventType}
                   onChange={(e) => setEventType(e.target.value as BanquetEventType)}
-                  className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                  className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
                 >
                   <option value="Royal Wedding">Royal Wedding</option>
                   <option value="Corporate Conference">Corporate Conference</option>
@@ -616,20 +614,20 @@ export function BanquetManager() {
                 </select>
               </div>
               <div>
-                <label className="block text-[#F8F5F0]/65 mb-1">Guest Count</label>
+                <label className="block text-[#52525B] mb-1">Guest Count</label>
                 <input
                   type="number"
                   value={guestCount}
                   onChange={(e) => setGuestCount(Number(e.target.value))}
-                  className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                  className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
                 />
               </div>
               <div>
-                <label className="block text-[#F8F5F0]/65 mb-1">Catering Package</label>
+                <label className="block text-[#52525B] mb-1">Catering Package</label>
                 <select
                   value={cateringTier}
                   onChange={(e) => setCateringTier(e.target.value as CateringTierId)}
-                  className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                  className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
                 >
                   <option value="royal_veg">Royal Veg (₹1,150/plate)</option>
                   <option value="heritage_nonveg">Heritage Non-Veg (₹1,550/plate)</option>
@@ -637,11 +635,11 @@ export function BanquetManager() {
                 </select>
               </div>
               <div>
-                <label className="block text-[#F8F5F0]/65 mb-1">Decor &amp; Production</label>
+                <label className="block text-[#52525B] mb-1">Decor &amp; Production</label>
                 <select
                   value={decorTier}
                   onChange={(e) => setDecorTier(e.target.value as DecorTierId)}
-                  className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                  className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
                 >
                   <option value="classic_floral">Classic Floral (₹35,000)</option>
                   <option value="imperial_chandelier">Imperial Chandelier (₹68,000)</option>
@@ -649,35 +647,35 @@ export function BanquetManager() {
                 </select>
               </div>
               <div className="sm:col-span-2">
-                <label className="block text-[#F8F5F0]/65 mb-1">Advance Received (₹)</label>
+                <label className="block text-[#52525B] mb-1">Advance Received (₹)</label>
                 <input
                   type="number"
                   value={advanceReceived}
                   onChange={(e) => setAdvanceReceived(Number(e.target.value))}
-                  className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0] font-mono"
+                  className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B] font-mono"
                 />
               </div>
               <div className="sm:col-span-2">
-                <label className="block text-[#F8F5F0]/65 mb-1">BEO Special Instructions</label>
+                <label className="block text-[#52525B] mb-1">BEO Special Instructions</label>
                 <input
                   type="text"
                   placeholder="Live counters, VIP parking, stage timings..."
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                  className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
                 />
               </div>
             </div>
 
             {formError && (
-              <p role="alert" className="text-xs text-red-300 bg-red-950/50 border border-red-500/40 p-2.5">
+              <p role="alert" className="text-xs text-rose-800 bg-rose-50 border border-rose-300 p-2.5">
                 {formError}
               </p>
             )}
 
             <button
               type="submit"
-              className="w-full py-3 bg-[#C8A24A] text-[#0A0A0B] hover:bg-[#A88332] text-xs font-semibold uppercase tracking-[0.16em]"
+              className="w-full py-3 bg-[#09090B] text-white hover:bg-[#27272A] text-xs font-semibold uppercase tracking-[0.16em]"
             >
               Lock Banquet Date &amp; Add to Calendar
             </button>

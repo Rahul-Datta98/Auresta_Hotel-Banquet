@@ -3,23 +3,16 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertTriangle,
   ArrowUpRight,
-  BedDouble,
-  CalendarDays,
-  Check,
+  CalendarRange,
   CheckCircle2,
-  ChevronDown,
-  ChevronUp,
-  Compass,
-  Flame,
-  Globe,
-  Layers,
+  Cpu,
+  FileSpreadsheet,
   Moon,
-  Package,
   Search,
-  Sparkles,
-  Users,
-  UtensilsCrossed,
+  ShieldCheck,
+  TrendingUp,
   X,
+  Zap,
 } from 'lucide-react';
 import { LiveEvent, OSModule, RoomStatus } from '../../types/hotel';
 import { useAurestaStore } from '../../store/useAurestaStore';
@@ -28,48 +21,18 @@ import {
   calculateRoomFolioSummary,
   formatINR,
 } from '../../utils/hotelLogic';
-import { buildDailyNightAuditSummary } from '../../utils/nightAuditEngine';
+import {
+  analyzeOperationalPrecision,
+  AutomationExecutionSummary,
+} from '../../utils/erpAutomationEngine';
+import { buildTapeChartGrid } from '../../utils/erpIntelligenceEngine';
+import { PreCheckInKycModal } from './GuestKycVerificationPanel';
+import { ExecutiveFlashReportModal } from './ExecutiveFlashReportModal';
 
 interface CommandDashboardProps {
   onNavigateModule: (mod: OSModule) => void;
+  onOpenTapeChart?: () => void;
 }
-
-const ERP_COMPARISON = [
-  {
-    capability: 'Unified PMS + Night Audit',
-    auresta:
-      'Full Indian KYC/GSTIN Front Office, Meal Plans (EP/CP/MAP/AP), Room Transfer & 1-click Night Audit rollover',
-    legacy: 'Requires separate PMS license and manual nightly spreadsheet reconciliation',
-  },
-  {
-    capability: 'Room-Folio Auto-Posting',
-    auresta: 'Zero-tap sync from Restaurant, Lounge & IRD POS straight into Guest GST Folio',
-    legacy: 'Requires third-party connector or manual front-desk re-entry',
-  },
-  {
-    capability: 'Channel Manager & Rate Plans',
-    auresta: 'Live 2-way OTA Stop-Sell, Dynamic BAR / Weekend Surge & automated XML booking pull',
-    legacy: 'Separate paid CRS/Channel Manager subscription with delayed inventory sync',
-  },
-  {
-    capability: 'Material Management & GRN',
-    auresta:
-      'End-to-end Store Ledger, Vendor GSTIN Directory, PO Approval & GRN auto-posting to Accounts Payable',
-    legacy: 'Basic raw-material counter with no vendor AP ledger or GST Input Tax Credit tracking',
-  },
-  {
-    capability: 'Banquet Hall & BEO Engine',
-    auresta:
-      'Slot-locked Master Calendar, per-plate estimator, advance ledger & printable Function Prospectus (BEO)',
-    legacy: 'Not included — relies on spreadsheets or separate MICE tools',
-  },
-  {
-    capability: 'Direct WhatsApp & GST Finance',
-    auresta:
-      'Built-in SAC 996311/996332 Tax Invoices, GST Slab Liability summary, Tally CSV export & WhatsApp triggers',
-    legacy: 'Paid marketplace add-ons per template and manual CA data export',
-  },
-];
 
 const STREAM_FILTERS: ('All' | LiveEvent['module'])[] = [
   'All',
@@ -89,59 +52,69 @@ const ROOM_STATUS_STYLE: Record<
 > = {
   occupied: {
     label: 'Occupied',
-    border: 'border-[#C8A24A]/65',
-    bg: 'bg-[#C8A24A]/14',
-    text: 'text-[#E6CA7E]',
+    border: 'border-[#09090B]/35',
+    bg: 'bg-[#F4F4F5]',
+    text: 'text-[#09090B]',
   },
   vacant_clean: {
     label: 'Vacant Clean',
-    border: 'border-emerald-500/45',
-    bg: 'bg-emerald-950/30',
-    text: 'text-emerald-300',
+    border: 'border-emerald-200',
+    bg: 'bg-emerald-50/70',
+    text: 'text-emerald-800',
   },
   reserved: {
     label: 'Reserved',
-    border: 'border-sky-500/45',
-    bg: 'bg-sky-950/30',
-    text: 'text-sky-300',
+    border: 'border-sky-200',
+    bg: 'bg-sky-50/70',
+    text: 'text-sky-800',
   },
   housekeeping: {
     label: 'Dirty / HK',
-    border: 'border-amber-500/50',
-    bg: 'bg-amber-950/35',
-    text: 'text-amber-300',
+    border: 'border-amber-200',
+    bg: 'bg-amber-50/80',
+    text: 'text-amber-900',
   },
   maintenance: {
     label: 'Out of Order',
-    border: 'border-rose-500/50',
-    bg: 'bg-rose-950/35',
-    text: 'text-rose-300',
+    border: 'border-rose-200',
+    bg: 'bg-rose-50/80',
+    text: 'text-rose-800',
   },
 };
 
-export function CommandDashboard({ onNavigateModule }: CommandDashboardProps) {
-  const { state, updateRoomStatus, checkInRoom } = useAurestaStore();
-  const [comparisonOpen, setComparisonOpen] = useState(false);
+export function CommandDashboard({
+  onNavigateModule,
+  onOpenTapeChart,
+}: CommandDashboardProps) {
+  const {
+    state,
+    updateRoomStatus,
+    checkInRoom,
+    runSmartAutoPilot,
+    applyDynamicYieldRates,
+  } = useAurestaStore();
   const [activeSegmentKey, setActiveSegmentKey] = useState<string | null>(null);
   const [streamFilter, setStreamFilter] = useState<'All' | LiveEvent['module']>('All');
   const [streamQuery, setStreamQuery] = useState('');
   const [roomFilter, setRoomFilter] = useState<'all' | RoomStatus>('all');
   const [selectedRoomNumber, setSelectedRoomNumber] = useState<string | null>(null);
+  const [kycGateRoomNumber, setKycGateRoomNumber] = useState<string | null>(null);
+  const [showFlashModal, setShowFlashModal] = useState(false);
+  const [selectedForecastDate, setSelectedForecastDate] = useState<string | null>(null);
   const [actionToast, setActionToast] = useState<string | null>(null);
-  const [guideExpanded, setGuideExpanded] = useState(true);
+  const [autoPilotResult, setAutoPilotResult] = useState<AutomationExecutionSummary | null>(null);
+  const [yieldNotice, setYieldNotice] = useState<string | null>(null);
 
-  const kpis = useMemo(() => calculateDashboardKpis(state, state.businessDate), [state]);
-
-  const nightAuditPreview = useMemo(() => buildDailyNightAuditSummary(state, true), [state]);
-
-  const vacantCleanCount = useMemo(
-    () => state.rooms.filter((r) => r.status === 'vacant_clean').length,
-    [state.rooms]
+  const kycGateRoom = useMemo(
+    () => state.rooms.find((r) => r.number === kycGateRoomNumber) ?? null,
+    [state.rooms, kycGateRoomNumber]
   );
 
-  const activeChannelsCount = useMemo(
-    () => state.channels.filter((c) => c.active && !c.stopSell).length,
-    [state.channels]
+  const kpis = useMemo(() => calculateDashboardKpis(state, state.businessDate), [state]);
+  const precision = useMemo(() => analyzeOperationalPrecision(state), [state]);
+  const forecastTape = useMemo(
+    () => buildTapeChartGrid(state.rooms, state.roomCategories, state.businessDate, 7),
+    [state.rooms, state.roomCategories, state.businessDate]
   );
 
   const selectedRoom = useMemo(
@@ -160,62 +133,6 @@ export function CommandDashboard({ onNavigateModule }: CommandDashboardProps) {
     [state.rooms, roomFilter]
   );
 
-  const shiftAlerts = useMemo(() => {
-    const items: {
-      id: string;
-      label: string;
-      count: number;
-      tone: 'amber' | 'rose' | 'gold' | 'emerald';
-      target: OSModule;
-    }[] = [];
-    if (kpis.pendingKotCount > 0) {
-      items.push({
-        id: 'kots',
-        label: 'Active KOTs',
-        count: kpis.pendingKotCount,
-        tone: 'amber',
-        target: 'pos',
-      });
-    }
-    if (kpis.dirtyRoomsCount > 0) {
-      items.push({
-        id: 'dirty',
-        label: 'Dirty Rooms',
-        count: kpis.dirtyRoomsCount,
-        tone: 'amber',
-        target: 'housekeeping',
-      });
-    }
-    if (kpis.openMaintenanceCount > 0) {
-      items.push({
-        id: 'mep',
-        label: 'Open MEP Orders',
-        count: kpis.openMaintenanceCount,
-        tone: 'rose',
-        target: 'housekeeping',
-      });
-    }
-    if (kpis.lowStockCount > 0) {
-      items.push({
-        id: 'stock',
-        label: 'Low Stock SKUs',
-        count: kpis.lowStockCount,
-        tone: 'rose',
-        target: 'inventory',
-      });
-    }
-    if (kpis.banquetTodayCount > 0) {
-      items.push({
-        id: 'banquet',
-        label: 'Banquets Today',
-        count: kpis.banquetTodayCount,
-        tone: 'gold',
-        target: 'banquet',
-      });
-    }
-    return items;
-  }, [kpis]);
-
   const segments = useMemo(() => {
     const total = Math.max(1, kpis.totalRevenue);
     const roomPct = Math.round((kpis.roomRevenue / total) * 100);
@@ -223,29 +140,29 @@ export function CommandDashboard({ onNavigateModule }: CommandDashboardProps) {
     return [
       {
         key: 'rooms',
-        shortLabel: 'ROOM TARIFF',
+        shortLabel: 'ROOMS',
         label: 'Room Tariff & Add-ons',
         amount: kpis.roomRevenue,
         pct: roomPct,
-        color: '#C8A24A',
+        color: '#09090B',
         targetModule: 'rooms' as OSModule,
       },
       {
         key: 'fnb',
-        shortLabel: 'DINING & IRD',
+        shortLabel: 'DINING',
         label: 'Restaurant & In-Room Dining',
         amount: kpis.fnbRevenue,
         pct: fnbPct,
-        color: '#5DA271',
+        color: '#047857',
         targetModule: 'pos' as OSModule,
       },
       {
         key: 'banquet',
-        shortLabel: 'BANQUET HALL',
-        label: 'Banquet Hall Collections',
+        shortLabel: 'BANQUET',
+        label: 'Banquet Collections',
         amount: kpis.banquetRevenue,
         pct: Math.max(0, 100 - roomPct - fnbPct),
-        color: '#7B93B4',
+        color: '#71717A',
         targetModule: 'banquet' as OSModule,
       },
     ];
@@ -274,324 +191,372 @@ export function CommandDashboard({ onNavigateModule }: CommandDashboardProps) {
     window.setTimeout(() => setActionToast(null), 3200);
   };
 
-  const radius = 58;
+  const radius = 56;
   const circumference = 2 * Math.PI * radius;
   let cumulativeOffset = 0;
 
   return (
-    <div className="space-y-6">
-      {/* Executive Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-[11px] uppercase tracking-[0.26em] text-[#E6CA7E]">
-            {state.propertyConfig.hotelName} · Business Date {state.businessDate}
-          </p>
-          <h2 className="font-serif text-3xl sm:text-4xl text-[#F6F2EA] font-normal mt-1">
-            Manager&rsquo;s Flash &amp; <span className="italic text-gold-gradient">Property Command</span>
-          </h2>
+    <div className="space-y-4">
+      {/* Compact Desktop Software View Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-baseline gap-2.5">
+          <h1 className="text-xl font-semibold text-[#09090B] tracking-tight">Dashboard</h1>
+          <span className="font-mono text-xs text-[#71717A] tabular-nums">
+            {state.businessDate}
+          </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            data-testid="open-flash-report-btn"
+            onClick={() => setShowFlashModal(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-white border border-[#D4D4D8] text-[#09090B] hover:border-[#09090B] text-xs font-medium transition-colors whitespace-nowrap"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5" />
+            Daily Flash Report
+          </button>
           <button
             type="button"
             onClick={() => onNavigateModule('finance')}
-            className="btn-luxury-gold inline-flex items-center gap-2 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-[0.16em] whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#09090B] text-white hover:bg-[#27272A] text-xs font-medium transition-colors whitespace-nowrap"
           >
             <Moon className="w-3.5 h-3.5" />
-            Night Audit Desk
-          </button>
-          <button
-            type="button"
-            onClick={() => setComparisonOpen(true)}
-            className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#121215] border border-[#C8A24A]/40 text-[#E6CA7E] hover:bg-[#C8A24A] hover:text-[#08080A] transition-colors text-[11px] font-semibold uppercase tracking-[0.16em] whitespace-nowrap"
-          >
-            <Layers className="w-3.5 h-3.5" />
-            ERP Matrix
+            Night Audit
           </button>
         </div>
       </div>
 
-      {/* Actionable 24x7 Shift Attention Strip (100% Real Computed State) */}
-      {shiftAlerts.length > 0 && (
-        <div
-          data-testid="shift-attention-bar"
-          className="flex flex-wrap items-center gap-2 bg-[#111114] border border-white/10 px-4 py-2.5"
-        >
-          <span className="inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.2em] text-[#E6CA7E] mr-1">
-            <Flame className="w-3.5 h-3.5 text-[#C8A24A]" />
-            Active Shift Queue
-          </span>
-          {shiftAlerts.map((alert) => (
-            <button
-              key={alert.id}
-              type="button"
-              onClick={() => onNavigateModule(alert.target)}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] border transition-colors whitespace-nowrap ${
-                alert.tone === 'rose'
-                  ? 'border-rose-500/35 bg-rose-950/25 text-rose-200 hover:border-rose-400'
-                  : alert.tone === 'amber'
-                  ? 'border-amber-500/35 bg-amber-950/25 text-amber-200 hover:border-amber-400'
-                  : 'border-[#C8A24A]/40 bg-[#C8A24A]/10 text-[#E6CA7E] hover:border-[#E6CA7E]'
-              }`}
-            >
-              <span className="font-mono font-semibold tabular-nums">{alert.count}</span>
-              <span>{alert.label}</span>
-              <ArrowUpRight className="w-3 h-3 opacity-70" />
-            </button>
-          ))}
-        </div>
-      )}
-
-      {/* Plain-English 4-Step Daily Hotel Guide (Manage Everything in Minutes) */}
-      <div
-        data-testid="erp-daily-routine-guide"
-        className="erp-panel border border-white/10 bg-[#0E0E12]"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-white/10">
-          <div className="flex items-center gap-2.5">
-            <Compass className="w-4 h-4 text-[#C8A24A] shrink-0" />
-            <div>
-              <p className="text-xs font-medium text-[#F6F2EA]">
-                Daily Hotel Routine &mdash; 4 Simple Steps to Run Today
-              </p>
-              <p className="text-[11px] text-[#F6F2EA]/52">
-                Pick any step below to jump straight to that desk. Anyone on your team can follow this in minutes.
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            data-testid="erp-daily-guide-toggle"
-            onClick={() => setGuideExpanded((v) => !v)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#141418] border border-white/12 text-[11px] text-[#F6F2EA]/75 hover:text-[#E6CA7E] hover:border-[#C8A24A]/45 transition-colors whitespace-nowrap"
-          >
-            {guideExpanded ? (
-              <>
-                Hide guide <ChevronUp className="w-3.5 h-3.5" />
-              </>
-            ) : (
-              <>
-                Show daily guide <ChevronDown className="w-3.5 h-3.5" />
-              </>
-            )}
-          </button>
-        </div>
-
-        {guideExpanded && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-white/10">
-            {[
-              {
-                step: '1',
-                title: 'Check Guests In or Out',
-                desc: 'Pick a room, add guest details & print their bill.',
-                stat: `${kpis.occupiedCount} occupied · ${vacantCleanCount} ready`,
-                action: 'Open Rooms',
-                icon: BedDouble,
-                target: 'rooms' as OSModule,
-              },
-              {
-                step: '2',
-                title: 'Clean & Ready Rooms',
-                desc: 'Mark dirty rooms clean or log quick repairs.',
-                stat:
-                  kpis.dirtyRoomsCount > 0
-                    ? `${kpis.dirtyRoomsCount} waiting to clean`
-                    : 'All rooms spotless',
-                action: 'Open Cleaning',
-                icon: Sparkles,
-                target: 'housekeeping' as OSModule,
-              },
-              {
-                step: '3',
-                title: 'Take Food & Room Orders',
-                desc: 'Send orders to kitchen & add straight to room bill.',
-                stat:
-                  kpis.pendingKotCount > 0
-                    ? `${kpis.pendingKotCount} open orders`
-                    : 'No open orders',
-                action: 'Open POS',
-                icon: UtensilsCrossed,
-                target: 'pos' as OSModule,
-              },
-              {
-                step: '4',
-                title: 'Close Today (Night Audit)',
-                desc: 'Auto-total room rent, food sales & GST in 1 click.',
-                stat: `${formatINR(nightAuditPreview.grandTotalCloseout)} ready to close`,
-                action: 'Open Night Audit',
-                icon: Moon,
-                target: 'finance' as OSModule,
-              },
-            ].map((item) => {
-              const StepIcon = item.icon;
-              return (
-                <button
-                  key={item.step}
-                  type="button"
-                  data-testid={`erp-routine-step-${item.step}`}
-                  onClick={() => onNavigateModule(item.target)}
-                  className="text-left p-4 hover:bg-white/[0.035] transition-colors group flex flex-col justify-between gap-3"
-                >
-                  <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-2">
-                        <span className="w-5 h-5 inline-flex items-center justify-center bg-[#C8A24A]/18 border border-[#C8A24A]/45 text-[#E6CA7E] font-mono text-[11px] font-semibold">
-                          {item.step}
-                        </span>
-                        <StepIcon className="w-3.5 h-3.5 text-[#C8A24A]/85" />
-                      </span>
-                      <ArrowUpRight className="w-3.5 h-3.5 text-[#F6F2EA]/35 group-hover:text-[#E6CA7E] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all" />
-                    </div>
-                    <p className="text-sm font-medium text-[#F6F2EA] mt-2.5 group-hover:text-[#E6CA7E] transition-colors">
-                      {item.title}
-                    </p>
-                    <p className="text-[11px] text-[#F6F2EA]/58 mt-1 leading-relaxed">
-                      {item.desc}
-                    </p>
-                  </div>
-
-                  <div className="pt-2.5 border-t border-white/[0.07] flex items-center justify-between gap-2">
-                    <span className="font-mono text-[11px] text-[#E6CA7E] tabular-nums truncate">
-                      {item.stat}
-                    </span>
-                    <span className="text-[10px] uppercase tracking-[0.14em] text-[#F6F2EA]/55 group-hover:text-[#F6F2EA] shrink-0 whitespace-nowrap">
-                      {item.action}
-                    </span>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
-      {/* Unified Architectural Manager's Flash KPI Ribbon (6 Key Hospitality Metrics) */}
-      <div className="erp-panel border-t-2 border-t-[#C8A24A] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 divide-y sm:divide-y-0 lg:divide-x divide-white/10">
-        <div className="p-5 bg-gradient-to-b from-[#C8A24A]/[0.08] to-transparent">
-          <p className="text-[10px] uppercase tracking-[0.2em] text-[#E6CA7E]">Gross Revenue</p>
+      {/* 6-Column Primary KPI Strip */}
+      <div className="erp-panel grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 divide-y md:divide-y-0 md:divide-x divide-[#E4E4E7] overflow-hidden">
+        <div className="p-4 bg-[#FAFAFA]">
+          <p className="text-[11px] font-medium text-[#52525B]">Gross Revenue</p>
           <p
             data-testid="kpi-total-revenue"
-            className="font-serif text-2xl xl:text-3xl text-gold-gradient mt-2 tabular-nums"
+            className="font-mono text-xl font-semibold text-[#09090B] mt-1 tabular-nums"
           >
             {formatINR(kpis.totalRevenue)}
           </p>
-          <p className="text-[11px] text-[#F6F2EA]/50 mt-2">Rooms · F&amp;B · Banquet</p>
+          <p className="text-[11px] text-[#71717A] mt-1">Rooms · F&amp;B · Banquet</p>
         </div>
 
         <button
           type="button"
           onClick={() => onNavigateModule('rooms')}
-          className="text-left p-5 hover:bg-white/[0.035] transition-colors group"
+          className="text-left p-4 hover:bg-[#FAFAFA] transition-colors group"
         >
           <div className="flex items-center justify-between">
-            <p className="text-[10px] uppercase tracking-[0.2em] text-[#F6F2EA]/55">Occupancy</p>
-            <ArrowUpRight className="w-3.5 h-3.5 text-[#C8A24A]/60 group-hover:text-[#E6CA7E] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+            <p className="text-[11px] font-medium text-[#52525B]">Occupancy</p>
+            <ArrowUpRight className="w-3.5 h-3.5 text-[#A1A1AA] group-hover:text-[#09090B]" />
           </div>
           <p
             data-testid="kpi-occupancy"
-            className="font-serif text-2xl xl:text-3xl text-[#F6F2EA] mt-2 tabular-nums"
+            className="font-mono text-xl font-semibold text-[#09090B] mt-1 tabular-nums"
           >
             {kpis.occupancyPct}%
           </p>
-          <div className="mt-2 h-1 w-full bg-white/10 overflow-hidden">
+          <div className="mt-1.5 h-1 w-full rounded-full bg-[#E4E4E7] overflow-hidden">
             <div
-              className="h-full bg-gold-satin transition-all duration-300"
+              className="h-full bg-[#09090B] transition-all duration-300"
               style={{ width: `${kpis.occupancyPct}%` }}
             />
           </div>
-          <p className="text-[11px] text-[#F6F2EA]/50 mt-1.5 tabular-nums">
-            {kpis.occupiedCount}/{kpis.totalRooms} Suites Active
+          <p className="text-[11px] text-[#71717A] mt-1 tabular-nums">
+            {kpis.occupiedCount}/{kpis.totalRooms} rooms
           </p>
         </button>
 
         <button
           type="button"
           onClick={() => onNavigateModule('channels')}
-          className="text-left p-5 hover:bg-white/[0.035] transition-colors group"
+          className="text-left p-4 hover:bg-[#FAFAFA] transition-colors group"
         >
           <div className="flex items-center justify-between">
-            <p className="text-[10px] uppercase tracking-[0.2em] text-[#F6F2EA]/55">ADR</p>
-            <ArrowUpRight className="w-3.5 h-3.5 text-[#C8A24A]/60 group-hover:text-[#E6CA7E] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+            <p className="text-[11px] font-medium text-[#52525B]">ADR</p>
+            <ArrowUpRight className="w-3.5 h-3.5 text-[#A1A1AA] group-hover:text-[#09090B]" />
           </div>
           <p
             data-testid="kpi-adr"
-            className="font-serif text-2xl xl:text-3xl text-[#F6F2EA] mt-2 tabular-nums"
+            className="font-mono text-xl font-semibold text-[#09090B] mt-1 tabular-nums"
           >
             {formatINR(kpis.adr)}
           </p>
-          <p className="text-[11px] text-[#F6F2EA]/50 mt-2">Avg. Daily Rate</p>
+          <p className="text-[11px] text-[#71717A] mt-1">Avg. Daily Rate</p>
         </button>
 
         <button
           type="button"
           onClick={() => onNavigateModule('finance')}
-          className="text-left p-5 hover:bg-white/[0.035] transition-colors group"
+          className="text-left p-4 hover:bg-[#FAFAFA] transition-colors group"
         >
           <div className="flex items-center justify-between">
-            <p className="text-[10px] uppercase tracking-[0.2em] text-[#F6F2EA]/55">RevPAR</p>
-            <ArrowUpRight className="w-3.5 h-3.5 text-[#C8A24A]/60 group-hover:text-[#E6CA7E] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+            <p className="text-[11px] font-medium text-[#52525B]">RevPAR</p>
+            <ArrowUpRight className="w-3.5 h-3.5 text-[#A1A1AA] group-hover:text-[#09090B]" />
           </div>
           <p
             data-testid="kpi-revpar"
-            className="font-serif text-2xl xl:text-3xl text-[#E6CA7E] mt-2 tabular-nums"
+            className="font-mono text-xl font-semibold text-[#09090B] mt-1 tabular-nums"
           >
             {formatINR(kpis.revpar)}
           </p>
-          <p className="text-[11px] text-[#F6F2EA]/50 mt-2">Rev / Avail. Room</p>
+          <p className="text-[11px] text-[#71717A] mt-1">Rev / Avail. Room</p>
         </button>
 
         <button
           type="button"
           onClick={() => onNavigateModule('pos')}
-          className="text-left p-5 hover:bg-white/[0.035] transition-colors group"
+          className="text-left p-4 hover:bg-[#FAFAFA] transition-colors group"
         >
           <div className="flex items-center justify-between">
-            <p className="text-[10px] uppercase tracking-[0.2em] text-[#F6F2EA]/55">POS &amp; KDS</p>
-            <ArrowUpRight className="w-3.5 h-3.5 text-[#C8A24A]/60 group-hover:text-[#E6CA7E] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+            <p className="text-[11px] font-medium text-[#52525B]">Active KOTs</p>
+            <ArrowUpRight className="w-3.5 h-3.5 text-[#A1A1AA] group-hover:text-[#09090B]" />
           </div>
           <p
             data-testid="kpi-pending-kots"
-            className="font-serif text-2xl xl:text-3xl text-[#F6F2EA] mt-2 tabular-nums"
+            className="font-mono text-xl font-semibold text-[#09090B] mt-1 tabular-nums"
           >
             {kpis.pendingKotCount}
-            <span className="text-sm text-[#F6F2EA]/45 font-sans ml-1.5">KOTs</span>
           </p>
-          <p className="text-[11px] text-amber-400 mt-2 tabular-nums">
-            {kpis.activeTablesCount}/{kpis.totalTablesCount} Tables Active
+          <p className="text-[11px] text-amber-800 mt-1 tabular-nums">
+            {kpis.activeTablesCount}/{kpis.totalTablesCount} tables busy
           </p>
         </button>
 
         <button
           type="button"
           onClick={() => onNavigateModule('banquet')}
-          className="text-left p-5 hover:bg-white/[0.035] transition-colors group"
+          className="text-left p-4 hover:bg-[#FAFAFA] transition-colors group"
         >
           <div className="flex items-center justify-between">
-            <p className="text-[10px] uppercase tracking-[0.2em] text-[#F6F2EA]/55">Banquet MICE</p>
-            <ArrowUpRight className="w-3.5 h-3.5 text-[#C8A24A]/60 group-hover:text-[#E6CA7E] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+            <p className="text-[11px] font-medium text-[#52525B]">Banquets</p>
+            <ArrowUpRight className="w-3.5 h-3.5 text-[#A1A1AA] group-hover:text-[#09090B]" />
           </div>
-          <p className="font-serif text-2xl xl:text-3xl text-[#F6F2EA] mt-2 tabular-nums">
+          <p className="font-mono text-xl font-semibold text-[#09090B] mt-1 tabular-nums">
             {state.banquetEvents.length}
           </p>
-          <p className="text-[11px] text-[#F6F2EA]/50 mt-2 tabular-nums">
-            {kpis.banquetTodayCount} Event Today
+          <p className="text-[11px] text-[#71717A] mt-1 tabular-nums">
+            {kpis.banquetTodayCount} scheduled today
           </p>
         </button>
       </div>
 
-      {/* Interactive Live Room Rack Matrix (Click Any Room to Inspect & Act Directly) */}
-      <div data-testid="command-floor-matrix" className="erp-panel p-5 sm:p-6 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3.5">
-          <div>
-            <p className="text-[10px] uppercase tracking-[0.24em] text-[#E6CA7E]">
-              Live Room Rack Pulse · {state.rooms.length} Suites
-            </p>
-            <h3 className="font-serif text-xl sm:text-2xl text-[#F6F2EA] font-normal mt-0.5">
-              Interactive Floor Matrix &amp; Instant Desk Control
-            </h3>
+      {/* Automation & Yield Control Strip */}
+      <section
+        data-testid="erp-precision-autopilot-panel"
+        aria-label="Operations Automation"
+        className="erp-panel overflow-hidden"
+      >
+        <div className="px-4 py-3 border-b border-[#E4E4E7] bg-[#FAFAFA] flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#09090B]">
+              <Cpu className="w-3.5 h-3.5" />
+              Operations Auto-Pilot
+            </span>
+            <span
+              data-testid="erp-precision-score"
+              className={`px-2 py-0.5 rounded text-[11px] font-mono font-medium border tabular-nums ${
+                precision.precisionScorePct >= 90
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                  : precision.precisionScorePct >= 70
+                  ? 'bg-amber-50 border-amber-200 text-amber-900'
+                  : 'bg-rose-50 border-rose-200 text-rose-800'
+              }`}
+            >
+              {precision.precisionScorePct}% Precision
+            </span>
+            <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-mono text-[#52525B] tabular-nums">
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-700" />
+              {precision.totalFolioLinesChecked} GST lines · {precision.folioDiscrepancies} errors
+            </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            data-testid="run-smart-autopilot-btn"
+            onClick={() => {
+              const summary = runSmartAutoPilot();
+              setYieldNotice(null);
+              setAutoPilotResult(summary);
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#09090B] text-white hover:bg-[#27272A] text-xs font-medium transition-colors whitespace-nowrap shrink-0"
+          >
+            <Zap className="w-3.5 h-3.5" />
+            {precision.totalAutomatedActionsPending > 0
+              ? `Run Auto-Pilot (${precision.totalAutomatedActionsPending})`
+              : 'Run Auto-Pilot'}
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 divide-x divide-[#E4E4E7] bg-white">
+          <button
+            type="button"
+            onClick={() => onNavigateModule('housekeeping')}
+            className="text-left px-4 py-3 hover:bg-[#FAFAFA] transition-colors group"
+          >
+            <div className="flex items-center justify-between text-[11px] text-[#52525B]">
+              <span>Dirty Rooms</span>
+              <ArrowUpRight className="w-3 h-3 text-[#A1A1AA] group-hover:text-[#09090B]" />
+            </div>
+            <p
+              data-testid="autopilot-dirty-pending"
+              className="font-mono text-lg font-semibold text-[#09090B] mt-0.5 tabular-nums"
+            >
+              {precision.pendingDirtyRoomNumbers.length}
+            </p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigateModule('inventory')}
+            className="text-left px-4 py-3 hover:bg-[#FAFAFA] transition-colors group"
+          >
+            <div className="flex items-center justify-between text-[11px] text-[#52525B]">
+              <span>Low-Stock POs</span>
+              <ArrowUpRight className="w-3 h-3 text-[#A1A1AA] group-hover:text-[#09090B]" />
+            </div>
+            <p
+              data-testid="autopilot-po-pending"
+              className="font-mono text-lg font-semibold text-[#09090B] mt-0.5 tabular-nums"
+            >
+              {precision.lowStockNeedingPo.length}
+            </p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigateModule('pos')}
+            className="text-left px-4 py-3 hover:bg-[#FAFAFA] transition-colors group"
+          >
+            <div className="flex items-center justify-between text-[11px] text-[#52525B]">
+              <span>Unbilled Room KOTs</span>
+              <ArrowUpRight className="w-3 h-3 text-[#A1A1AA] group-hover:text-[#09090B]" />
+            </div>
+            <p
+              data-testid="autopilot-kot-pending"
+              className="font-mono text-lg font-semibold text-[#09090B] mt-0.5 tabular-nums"
+            >
+              {precision.readyRoomKotsToPost.length}
+              {precision.unbilledRoomKotValue > 0 && (
+                <span className="text-xs font-normal text-[#71717A] ml-1.5">
+                  ({formatINR(precision.unbilledRoomKotValue)})
+                </span>
+              )}
+            </p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigateModule('concierge')}
+            className="text-left px-4 py-3 hover:bg-[#FAFAFA] transition-colors group"
+          >
+            <div className="flex items-center justify-between text-[11px] text-[#52525B]">
+              <span>QR Tickets</span>
+              <ArrowUpRight className="w-3 h-3 text-[#A1A1AA] group-hover:text-[#09090B]" />
+            </div>
+            <p
+              data-testid="autopilot-qr-pending"
+              className="font-mono text-lg font-semibold text-[#09090B] mt-0.5 tabular-nums"
+            >
+              {precision.newConciergeRequests.length}
+            </p>
+          </button>
+        </div>
+
+        {/* Dynamic BAR Yield Strip */}
+        <div className="px-4 py-2.5 border-t border-[#E4E4E7] bg-[#FAFAFA] flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2 min-w-0">
+            <TrendingUp className="w-3.5 h-3.5 text-[#52525B] shrink-0" />
+            <span className="font-medium text-[#09090B] truncate">
+              BAR Yield: {precision.dynamicYield.label}
+            </span>
+            <span className="hidden md:inline text-[#71717A] truncate">
+              · {precision.dynamicYield.rationale}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            {precision.dynamicYield.suggestedDeltaPct !== 0 ? (
+              <button
+                type="button"
+                data-testid="apply-dynamic-yield-btn"
+                onClick={() => {
+                  const res = applyDynamicYieldRates(precision.dynamicYield.suggestedDeltaPct);
+                  setAutoPilotResult(null);
+                  setYieldNotice(res.message);
+                }}
+                className="px-2.5 py-1 rounded bg-[#09090B] text-white hover:bg-[#27272A] text-[11px] font-medium transition-colors whitespace-nowrap"
+              >
+                Apply {precision.dynamicYield.suggestedDeltaPct > 0 ? '+' : ''}
+                {precision.dynamicYield.suggestedDeltaPct}% BAR
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  data-testid="apply-dynamic-yield-btn"
+                  onClick={() => {
+                    const res = applyDynamicYieldRates(10);
+                    setAutoPilotResult(null);
+                    setYieldNotice(res.message);
+                  }}
+                  className="px-2.5 py-1 rounded bg-white border border-[#D4D4D8] text-[#09090B] hover:border-[#09090B] text-[11px] font-medium transition-colors whitespace-nowrap"
+                >
+                  +10% Surge BAR
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const res = applyDynamicYieldRates(-8);
+                    setAutoPilotResult(null);
+                    setYieldNotice(res.message);
+                  }}
+                  className="px-2.5 py-1 rounded bg-white border border-[#E4E4E7] text-[#52525B] hover:border-[#09090B] hover:text-[#09090B] text-[11px] font-medium transition-colors whitespace-nowrap"
+                >
+                  -8% Boost
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+
+        {(autoPilotResult || yieldNotice) && (
+          <div
+            role="status"
+            data-testid="autopilot-execution-summary"
+            className="px-4 py-2.5 border-t border-emerald-200 bg-emerald-50 text-xs text-emerald-900 flex items-center justify-between gap-2"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+              <span className="font-medium truncate">
+                {autoPilotResult ? autoPilotResult.summaryLine : yieldNotice}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setAutoPilotResult(null);
+                setYieldNotice(null);
+              }}
+              aria-label="Dismiss notice"
+              className="p-0.5 text-emerald-800 hover:text-emerald-950"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+      </section>
+
+      {/* Live Room Rack Matrix */}
+      <div data-testid="command-floor-matrix" className="erp-panel p-4 sm:p-5 space-y-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E4E4E7] pb-3">
+          <div className="flex items-baseline gap-2">
+            <h2 className="text-sm font-semibold text-[#09090B]">Live Room Rack</h2>
+            <span className="font-mono text-xs text-[#71717A] tabular-nums">
+              {state.rooms.length} rooms
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1">
             {(
               [
                 ['all', `All (${state.rooms.length})`],
@@ -611,10 +576,10 @@ export function CommandDashboard({ onNavigateModule }: CommandDashboardProps) {
                 key={statusKey}
                 type="button"
                 onClick={() => setRoomFilter(statusKey)}
-                className={`px-2.5 py-1 text-[11px] border transition-colors whitespace-nowrap tabular-nums ${
+                className={`px-2.5 py-1 rounded text-[11px] border transition-colors whitespace-nowrap tabular-nums ${
                   roomFilter === statusKey
-                    ? 'bg-[#C8A24A] text-[#08080A] border-[#C8A24A] font-semibold'
-                    : 'bg-[#0A0A0B] text-[#F6F2EA]/65 border-white/10 hover:border-[#C8A24A]/50'
+                    ? 'bg-[#09090B] text-white border-[#09090B] font-medium'
+                    : 'bg-[#FAFAFA] text-[#52525B] border-[#E4E4E7] hover:border-[#09090B]'
                 }`}
               >
                 {label}
@@ -635,15 +600,15 @@ export function CommandDashboard({ onNavigateModule }: CommandDashboardProps) {
                 onClick={() =>
                   setSelectedRoomNumber((prev) => (prev === room.number ? null : room.number))
                 }
-                className={`erp-interactive-tile p-2.5 border text-left transition-all ${st.bg} ${
-                  isSelected ? 'border-[#E6CA7E] ring-1 ring-[#E6CA7E]' : st.border
+                className={`erp-interactive-tile p-2.5 border text-left ${st.bg} ${
+                  isSelected ? 'border-[#09090B] ring-1 ring-[#09090B]' : st.border
                 }`}
               >
                 <div className="flex items-center justify-between gap-1">
-                  <span className="font-mono text-xs font-semibold text-[#F6F2EA] tabular-nums">
+                  <span className="font-mono text-xs font-semibold text-[#09090B] tabular-nums">
                     {room.number}
                   </span>
-                  <span className={`text-[9px] uppercase tracking-wider font-mono ${st.text}`}>
+                  <span className={`text-[9px] uppercase font-mono font-medium ${st.text}`}>
                     {room.status === 'vacant_clean'
                       ? 'CLEAN'
                       : room.status === 'housekeeping'
@@ -653,7 +618,7 @@ export function CommandDashboard({ onNavigateModule }: CommandDashboardProps) {
                       : room.status.slice(0, 3).toUpperCase()}
                   </span>
                 </div>
-                <p className="text-[10px] text-[#F6F2EA]/70 truncate mt-1">
+                <p className="text-[11px] text-[#52525B] truncate mt-1">
                   {room.currentGuest?.guestName ?? st.label}
                 </p>
               </button>
@@ -661,45 +626,42 @@ export function CommandDashboard({ onNavigateModule }: CommandDashboardProps) {
           })}
         </div>
 
-        {/* Inline Interactive Quick Room Inspector Drawer */}
+        {/* Inline Room Inspector */}
         <AnimatePresence>
           {selectedRoom && (
             <motion.div
-              initial={{ opacity: 0, y: -4 }}
+              initial={{ opacity: 0, y: -3 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.15 }}
+              exit={{ opacity: 0, y: -3 }}
+              transition={{ duration: 0.12 }}
               data-testid="matrix-room-inspector"
-              className="p-4 bg-[#0A0A0B] border border-[#C8A24A]/40 flex flex-wrap items-center justify-between gap-4 text-xs"
+              className="p-3.5 rounded-md bg-[#FAFAFA] border border-[#D4D4D8] flex flex-wrap items-center justify-between gap-3 text-xs"
             >
-              <div className="space-y-1">
+              <div className="space-y-0.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-sm font-semibold text-[#E6CA7E]">
+                  <span className="font-mono font-semibold text-[#09090B]">
                     Room {selectedRoom.number}
                   </span>
-                  <span className="text-[#F6F2EA]/40">·</span>
-                  <span className="text-[#F6F2EA]">
+                  <span className="text-[#A1A1AA]">·</span>
+                  <span className="text-[#27272A]">
                     {state.roomCategories.find((c) => c.id === selectedRoom.categoryId)?.name ??
                       selectedRoom.categoryId}
                   </span>
-                  <span className="text-[#F6F2EA]/40">·</span>
-                  <span className={ROOM_STATUS_STYLE[selectedRoom.status].text}>
+                  <span className="text-[#A1A1AA]">·</span>
+                  <span className={`font-medium ${ROOM_STATUS_STYLE[selectedRoom.status].text}`}>
                     {ROOM_STATUS_STYLE[selectedRoom.status].label}
                   </span>
                 </div>
                 {selectedRoom.currentGuest && selectedRoomFolio ? (
-                  <p className="text-[#F6F2EA]/65 tabular-nums">
-                    Guest:{' '}
-                    <strong className="text-[#F6F2EA]">{selectedRoom.currentGuest.guestName}</strong>{' '}
-                    · Out {selectedRoom.currentGuest.checkOut} · Balance Due:{' '}
-                    <span className="font-mono text-[#E6CA7E]">
+                  <p className="text-[#52525B] tabular-nums">
+                    <strong className="text-[#09090B]">{selectedRoom.currentGuest.guestName}</strong>{' '}
+                    · Out {selectedRoom.currentGuest.checkOut} · Due:{' '}
+                    <span className="font-mono font-medium text-[#09090B]">
                       {formatINR(selectedRoomFolio.pendingBalance)}
                     </span>
                   </p>
                 ) : (
-                  <p className="text-[#F6F2EA]/55">
-                    Floor {selectedRoom.floor} · Ready for instant desk allocation or status update.
-                  </p>
+                  <p className="text-[#52525B]">Floor {selectedRoom.floor}</p>
                 )}
               </div>
 
@@ -710,39 +672,50 @@ export function CommandDashboard({ onNavigateModule }: CommandDashboardProps) {
                     data-testid="matrix-mark-clean-btn"
                     onClick={() => {
                       updateRoomStatus(selectedRoom.number, 'vacant_clean');
-                      flashAction(`Room ${selectedRoom.number} marked Vacant Clean & Ready!`);
+                      flashAction(`Room ${selectedRoom.number} marked Vacant Clean.`);
                     }}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-700 hover:bg-emerald-600 text-white text-[11px] font-semibold uppercase tracking-wider"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-medium"
                   >
                     <CheckCircle2 className="w-3.5 h-3.5" />
-                    Mark Clean Ready
+                    Mark Clean
                   </button>
                 )}
                 {selectedRoom.status === 'reserved' && (
                   <button
                     type="button"
+                    data-testid="matrix-checkin-btn"
                     onClick={() => {
-                      checkInRoom(selectedRoom.number);
-                      flashAction(`Checked in Room ${selectedRoom.number} live!`);
+                      if (
+                        selectedRoom.currentGuest?.kycStatus === 'verified' &&
+                        selectedRoom.currentGuest?.kycVaultRecordId
+                      ) {
+                        checkInRoom(selectedRoom.number);
+                        flashAction(`Checked in Room ${selectedRoom.number}.`);
+                      } else {
+                        setKycGateRoomNumber(selectedRoom.number);
+                      }
                     }}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#C8A24A] text-[#08080A] hover:bg-[#E6CA7E] text-[11px] font-semibold uppercase tracking-wider"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded bg-[#09090B] text-white hover:bg-[#27272A] text-xs font-medium"
                   >
-                    Check-In Now
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    {selectedRoom.currentGuest?.kycStatus === 'verified'
+                      ? 'Check-In'
+                      : 'Verify ID & Check-In'}
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={() => onNavigateModule('rooms')}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[#C8A24A]/50 text-[#E6CA7E] hover:bg-[#C8A24A] hover:text-[#08080A] text-[11px] font-semibold uppercase tracking-wider transition-colors"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded bg-white border border-[#D4D4D8] text-[#09090B] hover:border-[#09090B] text-xs font-medium transition-colors"
                 >
-                  Open in PMS
+                  Open PMS
                   <ArrowUpRight className="w-3.5 h-3.5" />
                 </button>
                 <button
                   type="button"
                   onClick={() => setSelectedRoomNumber(null)}
                   aria-label="Close room inspector"
-                  className="p-1.5 text-[#F6F2EA]/50 hover:text-white"
+                  className="p-1 text-[#71717A] hover:text-[#09090B]"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -752,144 +725,41 @@ export function CommandDashboard({ onNavigateModule }: CommandDashboardProps) {
         </AnimatePresence>
 
         {actionToast && (
-          <div className="p-2.5 bg-emerald-950/45 border border-emerald-500/40 text-xs text-emerald-300 flex items-center gap-2">
+          <div className="p-2.5 rounded-md bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 flex items-center gap-2">
             <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
             <span>{actionToast}</span>
           </div>
         )}
       </div>
 
-      {/* Quick-Launch Enterprise ERP Operations Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
-        <button
-          type="button"
-          onClick={() => onNavigateModule('rooms')}
-          className="erp-interactive-tile text-left p-4 bg-[#121215]/92 border border-white/10 group"
-        >
-          <div className="flex items-center justify-between">
-            <BedDouble className="w-4 h-4 text-[#C8A24A]" />
-            <span className="font-mono text-[10px] text-emerald-400 tabular-nums">
-              {state.rooms.filter((r) => r.status === 'vacant_clean').length} Vacant Clean
-            </span>
-          </div>
-          <p className="text-sm font-medium text-[#F6F2EA] mt-2.5 group-hover:text-[#E6CA7E]">
-            Front Desk &amp; Walk-In
-          </p>
-          <p className="text-[11px] text-[#F6F2EA]/50 mt-0.5">KYC, Meal Plans &amp; Folios</p>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onNavigateModule('housekeeping')}
-          className="erp-interactive-tile text-left p-4 bg-[#121215]/92 border border-white/10 group"
-        >
-          <div className="flex items-center justify-between">
-            <Sparkles className="w-4 h-4 text-[#C8A24A]" />
-            <span className="font-mono text-[10px] text-amber-400 tabular-nums">
-              {kpis.dirtyRoomsCount} Dirty · {kpis.openMaintenanceCount} Eng.
-            </span>
-          </div>
-          <p className="text-sm font-medium text-[#F6F2EA] mt-2.5 group-hover:text-[#E6CA7E]">
-            Housekeeping &amp; MEP
-          </p>
-          <p className="text-[11px] text-[#F6F2EA]/50 mt-0.5">Turnover, Repairs &amp; L&amp;F</p>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onNavigateModule('channels')}
-          className="erp-interactive-tile text-left p-4 bg-[#121215]/92 border border-white/10 group"
-        >
-          <div className="flex items-center justify-between">
-            <Globe className="w-4 h-4 text-[#C8A24A]" />
-            <span className="font-mono text-[10px] text-sky-300 tabular-nums">
-              {activeChannelsCount}/{state.channels.length} Connected
-            </span>
-          </div>
-          <p className="text-sm font-medium text-[#F6F2EA] mt-2.5 group-hover:text-[#E6CA7E]">
-            Channel Manager &amp; CRS
-          </p>
-          <p className="text-[11px] text-[#F6F2EA]/50 mt-0.5">OTAs, Stop-Sell &amp; BAR</p>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onNavigateModule('inventory')}
-          className="erp-interactive-tile text-left p-4 bg-[#121215]/92 border border-white/10 group"
-        >
-          <div className="flex items-center justify-between">
-            <Package className="w-4 h-4 text-[#C8A24A]" />
-            <span className="font-mono text-[10px] text-amber-400 tabular-nums">
-              {kpis.lowStockCount} Reorder Alerts
-            </span>
-          </div>
-          <p className="text-sm font-medium text-[#F6F2EA] mt-2.5 group-hover:text-[#E6CA7E]">
-            Procurement &amp; GRN
-          </p>
-          <p className="text-[11px] text-[#F6F2EA]/50 mt-0.5">Stores, POs &amp; Vendors</p>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onNavigateModule('crm')}
-          className="erp-interactive-tile text-left p-4 bg-[#121215]/92 border border-white/10 group"
-        >
-          <div className="flex items-center justify-between">
-            <Users className="w-4 h-4 text-[#C8A24A]" />
-            <span className="font-mono text-[10px] text-[#E6CA7E] tabular-nums">
-              {state.guestProfiles.length} Guests · {state.corporateAccounts.length} Corp
-            </span>
-          </div>
-          <p className="text-sm font-medium text-[#F6F2EA] mt-2.5 group-hover:text-[#E6CA7E]">
-            Guest CRM &amp; B2B
-          </p>
-          <p className="text-[11px] text-[#F6F2EA]/50 mt-0.5">VIP Profiles &amp; Credit AR</p>
-        </button>
-      </div>
-
-      {/* Interactive Revenue Ledger + Searchable Live Property Stream */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div className="lg:col-span-7 erp-panel p-6 sm:p-7 space-y-6">
-          <div className="flex items-center justify-between border-b border-white/10 pb-4">
-            <div>
-              <p className="text-[10px] uppercase tracking-[0.24em] text-[#E6CA7E]">
-                Interactive Revenue Mix
-              </p>
-              <h3 className="font-serif text-2xl text-[#F6F2EA] font-normal mt-0.5">
-                Rooms, Dining &amp; Banquet Collections
-              </h3>
-            </div>
+      {/* Revenue Breakdown + Live Activity Ledger */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div className="lg:col-span-7 erp-panel p-4 sm:p-5 space-y-4">
+          <div className="flex items-center justify-between border-b border-[#E4E4E7] pb-3">
+            <h2 className="text-sm font-semibold text-[#09090B]">Revenue Mix</h2>
             {focusedSegment ? (
               <button
                 type="button"
                 onClick={() => onNavigateModule(focusedSegment.targetModule)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[#C8A24A]/50 text-[#E6CA7E] hover:bg-[#C8A24A] hover:text-[#08080A] text-[11px] font-semibold uppercase tracking-wider transition-colors"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#09090B] text-white text-[11px] font-medium"
               >
                 Open {focusedSegment.shortLabel}
-                <ArrowUpRight className="w-3.5 h-3.5" />
+                <ArrowUpRight className="w-3 h-3" />
               </button>
             ) : (
-              <span className="font-mono text-xs text-[#E6CA7E]/75">Select Department</span>
+              <span className="font-mono text-[11px] text-[#71717A]">Click segment to filter</span>
             )}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-12 gap-8 items-center">
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-6 items-center">
             <div className="sm:col-span-5 flex items-center justify-center">
               <svg
                 viewBox="0 0 160 160"
-                className="w-48 h-48"
+                className="w-44 h-44"
                 role="img"
-                aria-label="Interactive revenue breakdown donut chart"
+                aria-label="Revenue breakdown chart"
               >
-                <circle
-                  cx="80"
-                  cy="80"
-                  r={radius + 11}
-                  fill="none"
-                  stroke="rgba(200,162,74,0.14)"
-                  strokeWidth="1"
-                />
-                <circle cx="80" cy="80" r={radius} fill="none" stroke="#1E1E22" strokeWidth="13" />
+                <circle cx="80" cy="80" r={radius} fill="none" stroke="#F4F4F5" strokeWidth="14" />
                 {segments.map((seg) => {
                   const dashLength = (seg.pct / 100) * circumference;
                   const dashOffset = -cumulativeOffset;
@@ -904,12 +774,12 @@ export function CommandDashboard({ onNavigateModule }: CommandDashboardProps) {
                       r={radius}
                       fill="none"
                       stroke={seg.color}
-                      strokeWidth={isFocused ? 16 : 13}
-                      opacity={dimmed ? 0.3 : 1}
+                      strokeWidth={isFocused ? 17 : 14}
+                      opacity={dimmed ? 0.28 : 1}
                       strokeDasharray={`${dashLength} ${circumference - dashLength}`}
                       strokeDashoffset={dashOffset}
                       transform="rotate(-90 80 80)"
-                      className="cursor-pointer transition-all duration-300"
+                      className="cursor-pointer transition-all duration-200"
                       onClick={() =>
                         setActiveSegmentKey((prev) => (prev === seg.key ? null : seg.key))
                       }
@@ -918,41 +788,30 @@ export function CommandDashboard({ onNavigateModule }: CommandDashboardProps) {
                 })}
                 <text
                   x="80"
-                  y="71"
+                  y="73"
                   textAnchor="middle"
-                  fill={focusedSegment ? focusedSegment.color : '#A69F93'}
-                  fontSize="7.5"
-                  letterSpacing="1.8"
+                  fill="#71717A"
+                  fontSize="8"
+                  fontWeight="600"
+                  letterSpacing="1"
                 >
-                  {focusedSegment ? focusedSegment.shortLabel : 'GROSS TOTAL'}
+                  {focusedSegment ? focusedSegment.shortLabel : 'TOTAL'}
                 </text>
                 <text
                   x="80"
                   y="92"
                   textAnchor="middle"
-                  fill="#F6F2EA"
+                  fill="#09090B"
                   fontSize="13.5"
                   fontFamily="JetBrains Mono, monospace"
                   fontWeight="600"
                 >
                   {formatINR(focusedSegment ? focusedSegment.amount : kpis.totalRevenue)}
                 </text>
-                {focusedSegment && (
-                  <text
-                    x="80"
-                    y="107"
-                    textAnchor="middle"
-                    fill="#E6CA7E"
-                    fontSize="8.5"
-                    fontFamily="JetBrains Mono, monospace"
-                  >
-                    {focusedSegment.pct}% OF TOTAL
-                  </text>
-                )}
               </svg>
             </div>
 
-            <div className="sm:col-span-7 space-y-3.5">
+            <div className="sm:col-span-7 space-y-2.5">
               {segments.map((seg) => {
                 const isFocused = activeSegmentKey === seg.key;
                 return (
@@ -962,85 +821,54 @@ export function CommandDashboard({ onNavigateModule }: CommandDashboardProps) {
                     onClick={() =>
                       setActiveSegmentKey((prev) => (prev === seg.key ? null : seg.key))
                     }
-                    className={`w-full text-left p-3 border transition-all space-y-2 ${
+                    className={`w-full text-left p-2.5 rounded-md border transition-colors space-y-1.5 ${
                       isFocused
-                        ? 'bg-white/[0.045] border-[#C8A24A]/65'
-                        : 'border-transparent hover:bg-white/[0.025] hover:border-white/10'
+                        ? 'bg-[#FAFAFA] border-[#09090B]'
+                        : 'border-transparent hover:bg-[#FAFAFA] hover:border-[#E4E4E7]'
                     }`}
                   >
                     <div className="flex items-center justify-between text-xs">
-                      <span className="text-[#F6F2EA]/90 font-medium">{seg.label}</span>
-                      <span className="font-mono text-[#F6F2EA] tabular-nums">
+                      <span className="text-[#27272A] font-medium">{seg.label}</span>
+                      <span className="font-mono text-[#09090B] font-medium tabular-nums">
                         {formatINR(seg.amount)}{' '}
-                        <span className="text-[#F6F2EA]/45">({seg.pct}%)</span>
+                        <span className="text-[#71717A] font-normal">({seg.pct}%)</span>
                       </span>
                     </div>
-                    <div className="h-1.5 w-full bg-[#08080A] overflow-hidden">
+                    <div className="h-1.5 w-full rounded-full bg-[#F4F4F5] overflow-hidden">
                       <div
-                        className="h-full transition-all duration-300"
+                        className="h-full rounded-full transition-all duration-300"
                         style={{ width: `${Math.max(3, seg.pct)}%`, backgroundColor: seg.color }}
                       />
                     </div>
                   </button>
                 );
               })}
-
-              <div className="pt-4 border-t border-white/10 flex flex-wrap gap-5 px-3">
-                <button
-                  type="button"
-                  onClick={() => onNavigateModule('rooms')}
-                  className="inline-flex items-center gap-1 text-xs text-[#E6CA7E] hover:underline underline-offset-4"
-                >
-                  Room Folios <ArrowUpRight className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onNavigateModule('finance')}
-                  className="inline-flex items-center gap-1 text-xs text-[#E6CA7E] hover:underline underline-offset-4"
-                >
-                  GST Ledger &amp; Night Audit <ArrowUpRight className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onNavigateModule('whatsapp')}
-                  className="inline-flex items-center gap-1 text-xs text-[#E6CA7E] hover:underline underline-offset-4"
-                >
-                  WhatsApp Daily P&amp;L <ArrowUpRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
             </div>
           </div>
         </div>
 
-        {/* Searchable & Filterable Live Property Stream */}
-        <div className="lg:col-span-5 erp-panel p-6 sm:p-7 flex flex-col">
-          <div className="flex items-center justify-between border-b border-white/10 pb-4 mb-3.5 gap-3">
-            <div>
-              <p className="text-[10px] uppercase tracking-[0.24em] text-[#E6CA7E]">
-                Live Audit Stream
-              </p>
-              <h3 className="font-serif text-2xl text-[#F6F2EA] font-normal mt-0.5">
-                Real-Time ERP Operations
-              </h3>
-            </div>
-            <span className="font-mono text-xs text-[#F6F2EA]/50 tabular-nums shrink-0">
-              {filteredStream.length} Events
+        {/* Live Audit Stream */}
+        <div className="lg:col-span-5 erp-panel p-4 sm:p-5 flex flex-col">
+          <div className="flex items-center justify-between border-b border-[#E4E4E7] pb-3 mb-3 gap-2">
+            <h2 className="text-sm font-semibold text-[#09090B]">Recent Activity</h2>
+            <span className="font-mono text-[11px] text-[#71717A] tabular-nums shrink-0">
+              {filteredStream.length} events
             </span>
           </div>
 
-          <div className="relative mb-3">
-            <Search className="w-3.5 h-3.5 text-[#F6F2EA]/40 absolute left-3 top-1/2 -translate-y-1/2" />
+          <div className="relative mb-2.5">
+            <Search className="w-3.5 h-3.5 text-[#71717A] absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={streamQuery}
               onChange={(e) => setStreamQuery(e.target.value)}
-              placeholder="Filter live operations by guest, room, or KOT…"
-              aria-label="Filter live audit stream"
-              className="w-full pl-8 pr-3 py-1.5 bg-[#0A0A0B] border border-white/12 text-xs text-[#F6F2EA] placeholder:text-[#F6F2EA]/38 focus:outline-none focus:border-[#C8A24A]/60"
+              placeholder="Filter activity…"
+              aria-label="Filter live activity"
+              className="w-full pl-8 pr-3 py-1.5 bg-[#FAFAFA] border border-[#E4E4E7] text-xs text-[#09090B] placeholder:text-[#A1A1AA] focus:outline-none focus:border-[#09090B]"
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2 pb-3 mb-3.5 border-b border-white/10">
+          <div className="flex flex-wrap items-center gap-1 pb-2.5 mb-2.5 border-b border-[#E4E4E7]">
             {STREAM_FILTERS.map((mod) => {
               const active = streamFilter === mod;
               return (
@@ -1048,48 +876,41 @@ export function CommandDashboard({ onNavigateModule }: CommandDashboardProps) {
                   key={mod}
                   type="button"
                   onClick={() => setStreamFilter(mod)}
-                  className={`relative pb-1 text-[10px] uppercase tracking-[0.13em] transition-colors whitespace-nowrap shrink-0 ${
-                    active ? 'text-[#E6CA7E] font-semibold' : 'text-[#F6F2EA]/50 hover:text-[#F6F2EA]'
+                  className={`px-2 py-0.5 rounded text-[11px] transition-colors whitespace-nowrap shrink-0 ${
+                    active
+                      ? 'bg-[#09090B] text-white font-medium'
+                      : 'text-[#52525B] hover:bg-[#F4F4F5] hover:text-[#09090B]'
                   }`}
                 >
                   {mod}
-                  {active && (
-                    <motion.span
-                      layoutId="stream-filter-line"
-                      className="absolute bottom-0 inset-x-0 h-[1.5px] bg-[#C8A24A]"
-                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                    />
-                  )}
                 </button>
               );
             })}
           </div>
 
-          <div className="space-y-3 max-h-[260px] overflow-y-auto pr-1">
+          <div className="space-y-2.5 max-h-[240px] overflow-y-auto pr-1">
             {filteredStream.length === 0 ? (
-              <div className="py-8 text-center space-y-1.5">
-                <AlertTriangle className="w-4 h-4 text-[#C8A24A]/60 mx-auto" />
-                <p className="text-xs text-[#F6F2EA]/45">
-                  No recent operations match this filter.
-                </p>
+              <div className="py-6 text-center space-y-1">
+                <AlertTriangle className="w-4 h-4 text-[#71717A] mx-auto" />
+                <p className="text-xs text-[#71717A]">No matching events.</p>
               </div>
             ) : (
               filteredStream.slice(0, 12).map((ev) => (
                 <div
                   key={ev.id}
-                  className="pb-3 border-b border-white/10 last:border-b-0 flex items-start justify-between gap-3"
+                  className="pb-2.5 border-b border-[#F4F4F5] last:border-b-0 flex items-start justify-between gap-2.5"
                 >
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2 text-[11px] text-[#F6F2EA]/45">
-                      <span className="text-[#E6CA7E]">{ev.module}</span>
+                    <div className="flex items-center gap-1.5 text-[10px] text-[#71717A]">
+                      <span className="font-medium text-[#27272A]">{ev.module}</span>
                       <span aria-hidden="true">·</span>
                       <span className="font-mono tabular-nums">{ev.timestamp}</span>
                     </div>
-                    <p className="text-sm text-[#F6F2EA] font-medium mt-0.5">{ev.title}</p>
-                    <p className="text-xs text-[#F6F2EA]/55 mt-0.5 truncate">{ev.detail}</p>
+                    <p className="text-xs text-[#09090B] font-medium mt-0.5">{ev.title}</p>
+                    <p className="text-[11px] text-[#71717A] truncate">{ev.detail}</p>
                   </div>
                   {typeof ev.amount === 'number' && (
-                    <span className="font-mono text-xs text-[#E6CA7E] tabular-nums shrink-0 mt-1">
+                    <span className="font-mono text-xs font-medium text-[#09090B] tabular-nums shrink-0 mt-0.5">
                       {formatINR(ev.amount)}
                     </span>
                   )}
@@ -1100,75 +921,125 @@ export function CommandDashboard({ onNavigateModule }: CommandDashboardProps) {
         </div>
       </div>
 
-      {/* ENTERPRISE ERP COMPARISON DRAWER */}
-      <AnimatePresence>
-        {comparisonOpen && (
-          <div
-            className="fixed inset-0 z-50 flex justify-end bg-black/75 backdrop-blur-xs"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="erp-compare-title"
-          >
-            <motion.div
-              initial={{ x: '100%' }}
-              animate={{ x: 0 }}
-              exit={{ x: '100%' }}
-              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-              className="w-full max-w-2xl bg-[#121215] text-[#F6F2EA] h-full overflow-y-auto border-l border-white/15 p-7 space-y-6"
-            >
-              <div className="flex items-start justify-between border-b border-white/10 pb-5">
-                <div>
-                  <p className="text-[11px] uppercase tracking-[0.22em] text-[#E6CA7E]">
-                    Full-Stack Hospitality ERP Benchmark
-                  </p>
-                  <h3 id="erp-compare-title" className="font-serif text-3xl font-normal mt-1">
-                    AurestaOS Enterprise vs Legacy Point Tools
-                  </h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setComparisonOpen(false)}
-                  aria-label="Close comparison drawer"
-                  className="p-2 text-[#F6F2EA]/65 hover:text-[#F6F2EA]"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              <div className="divide-y divide-white/10 border border-white/10">
-                {ERP_COMPARISON.map((row) => (
-                  <div key={row.capability} className="p-4 grid grid-cols-1 sm:grid-cols-12 gap-3">
-                    <div className="sm:col-span-3 text-xs font-semibold uppercase tracking-wider text-[#E6CA7E]">
-                      {row.capability}
-                    </div>
-                    <div className="sm:col-span-5 text-xs text-[#F6F2EA] flex items-start gap-2">
-                      <Check className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                      <span>{row.auresta}</span>
-                    </div>
-                    <div className="sm:col-span-4 text-xs text-[#F6F2EA]/50">
-                      Legacy POS: {row.legacy}
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              <div className="p-4 bg-[#0A0A0B] border border-[#C8A24A]/25 flex items-center justify-between gap-4 text-xs">
-                <div className="flex items-center gap-2 text-[#E6CA7E]">
-                  <CalendarDays className="w-4 h-4" />
-                  <span>All 11 ERP Modules Share One Real-Time Differential Cloud Database</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setComparisonOpen(false)}
-                  className="px-4 py-2 bg-[#C8A24A] text-[#08080A] font-semibold uppercase tracking-wider"
-                >
-                  Return to Command
-                </button>
-              </div>
-            </motion.div>
+      {/* 7-Day Occupancy & Room Revenue Pickup Forecast */}
+      <div data-testid="dashboard-7day-forecast" className="erp-panel p-4 sm:p-5 space-y-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E4E4E7] pb-3">
+          <div className="flex items-center gap-2">
+            <CalendarRange className="w-4 h-4 text-[#09090B]" />
+            <h2 className="text-sm font-semibold text-[#09090B]">
+              7-Day Occupancy &amp; Pickup Forecast
+            </h2>
           </div>
-        )}
-      </AnimatePresence>
+          <div className="flex flex-wrap items-center gap-3 text-xs">
+            <span className="font-mono text-[#52525B] tabular-nums">
+              Avg <strong className="text-[#09090B]">{forecastTape.avgSevenDayOccupancyPct}%</strong>
+            </span>
+            <span className="font-mono text-[#52525B] tabular-nums">
+              7D Pickup{' '}
+              <strong className="text-[#09090B]">
+                {formatINR(forecastTape.sevenDayProjectedRoomRevenue)}
+              </strong>
+            </span>
+            <button
+              type="button"
+              data-testid="dashboard-open-tape-chart-btn"
+              onClick={() => (onOpenTapeChart ? onOpenTapeChart() : onNavigateModule('rooms'))}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-[#D4D4D8] bg-white text-[11px] font-medium text-[#09090B] hover:border-[#09090B] transition-colors"
+            >
+              Open Tape Chart
+              <ArrowUpRight className="w-3 h-3" />
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
+          {forecastTape.dayMetrics.map((day) => {
+            const isSelected = selectedForecastDate === day.date || (!selectedForecastDate && day.isToday);
+            return (
+              <button
+                key={day.date}
+                type="button"
+                onClick={() => setSelectedForecastDate(day.date)}
+                className={`text-left p-3 rounded-md border transition-colors ${
+                  isSelected
+                    ? 'bg-[#09090B] text-white border-[#09090B]'
+                    : 'bg-[#FAFAFA] text-[#09090B] border-[#E4E4E7] hover:border-[#09090B]'
+                }`}
+              >
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="font-semibold">
+                    {day.dayShort} {day.dayNum}
+                  </span>
+                  <span
+                    className={`font-mono text-[10px] tabular-nums ${
+                      isSelected ? 'text-zinc-300' : 'text-[#71717A]'
+                    }`}
+                  >
+                    {day.monthShort}
+                  </span>
+                </div>
+
+                {/* Vertical occupancy gauge bar */}
+                <div className="mt-2.5 h-10 flex items-end">
+                  <div
+                    className={`w-full rounded-xs overflow-hidden h-full flex items-end ${
+                      isSelected ? 'bg-white/15' : 'bg-[#E4E4E7]'
+                    }`}
+                  >
+                    <div
+                      className={`w-full transition-all duration-300 ${
+                        isSelected ? 'bg-white' : 'bg-[#09090B]'
+                      }`}
+                      style={{ height: `${Math.max(8, day.occupancyPct)}%` }}
+                    />
+                  </div>
+                </div>
+
+                <div className="mt-2 flex items-baseline justify-between font-mono tabular-nums">
+                  <span className="text-sm font-semibold">{day.occupancyPct}%</span>
+                  <span
+                    className={`text-[10px] ${
+                      isSelected ? 'text-emerald-300' : 'text-emerald-700'
+                    }`}
+                  >
+                    {day.availableCount} free
+                  </span>
+                </div>
+                <div
+                  className={`mt-0.5 font-mono text-[10px] tabular-nums ${
+                    isSelected ? 'text-zinc-300' : 'text-[#52525B]'
+                  }`}
+                >
+                  {formatINR(day.projectedRoomRevenue)}
+                </div>
+                <div
+                  className={`mt-0.5 font-mono text-[9px] tabular-nums ${
+                    isSelected ? 'text-zinc-400' : 'text-[#71717A]'
+                  }`}
+                >
+                  +{day.arrivalsCount} arr · -{day.departuresCount} dep
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <PreCheckInKycModal
+        room={kycGateRoom}
+        onClose={() => setKycGateRoomNumber(null)}
+        onCompleted={(record, roomNumber) => {
+          setKycGateRoomNumber(null);
+          flashAction(
+            `ID Verified (${record.documentType} ${record.maskedNumber}) & Room ${roomNumber} Checked In.`
+          );
+        }}
+      />
+
+      <ExecutiveFlashReportModal
+        open={showFlashModal}
+        onClose={() => setShowFlashModal(false)}
+      />
     </div>
   );
 }

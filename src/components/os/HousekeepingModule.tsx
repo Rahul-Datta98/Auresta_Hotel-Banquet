@@ -123,26 +123,26 @@ export function HousekeepingModule() {
 
   return (
     <div className="space-y-6">
-      {/* Header & Sub-Tabs */}
-      <div className="flex flex-wrap items-end justify-between gap-4 pb-5 border-b border-[#C8A24A]/20">
-        <div>
-          <p className="text-[11px] uppercase tracking-[0.22em] text-[#C8A24A]">
-            FX Housekeeping &amp; Engineering · Live Room Readiness
-          </p>
-          <h2 className="font-serif text-3xl text-[#F8F5F0] mt-1">
-            Housekeeping Turnover, MEP Work Orders &amp; Lost &amp; Found
-          </h2>
+      {/* Software Header & Tabs */}
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-[#E4E4E7]">
+        <div className="flex items-baseline gap-2.5">
+          <h1 className="text-xl font-semibold text-[#09090B] tracking-tight">
+            Housekeeping &amp; MEP
+          </h1>
+          <span className="font-mono text-xs text-[#71717A] tabular-nums">
+            {summary.dirty} dirty · {summary.openTickets} open tickets
+          </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 bg-[#141416] p-1 border border-[#C8A24A]/25">
+        <div className="flex flex-wrap items-center gap-1 rounded-md bg-white p-1 border border-[#E4E4E7]">
           <button
             type="button"
             data-testid="hk-tab-turnover"
             onClick={() => setTab('turnover')}
-            className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium whitespace-nowrap ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium whitespace-nowrap ${
               tab === 'turnover'
-                ? 'bg-[#C8A24A] text-[#0A0A0B] font-semibold'
-                : 'text-[#F8F5F0]/75 hover:text-white'
+                ? 'bg-[#09090B] text-white'
+                : 'text-[#52525B] hover:text-[#09090B] hover:bg-[#F4F4F5]'
             }`}
           >
             <Sparkles className="w-3.5 h-3.5" />
@@ -152,23 +152,23 @@ export function HousekeepingModule() {
             type="button"
             data-testid="hk-tab-concierge"
             onClick={() => setTab('concierge')}
-            className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium whitespace-nowrap tabular-nums ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium whitespace-nowrap tabular-nums ${
               tab === 'concierge'
-                ? 'bg-[#C8A24A] text-[#0A0A0B] font-semibold'
-                : 'text-[#F8F5F0]/75 hover:text-white'
+                ? 'bg-[#09090B] text-white'
+                : 'text-[#52525B] hover:text-[#09090B] hover:bg-[#F4F4F5]'
             }`}
           >
             <QrCode className="w-3.5 h-3.5" />
-            QR Dispatch ({summary.openQrRequests} Open)
+            QR Dispatch ({summary.openQrRequests})
           </button>
           <button
             type="button"
             data-testid="hk-tab-maintenance"
             onClick={() => setTab('maintenance')}
-            className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium whitespace-nowrap ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium whitespace-nowrap ${
               tab === 'maintenance'
-                ? 'bg-[#C8A24A] text-[#0A0A0B] font-semibold'
-                : 'text-[#F8F5F0]/75 hover:text-white'
+                ? 'bg-[#09090B] text-white'
+                : 'text-[#52525B] hover:text-[#09090B] hover:bg-[#F4F4F5]'
             }`}
           >
             <Wrench className="w-3.5 h-3.5" />
@@ -178,10 +178,10 @@ export function HousekeepingModule() {
             type="button"
             data-testid="hk-tab-lostfound"
             onClick={() => setTab('lostfound')}
-            className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium whitespace-nowrap ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium whitespace-nowrap ${
               tab === 'lostfound'
-                ? 'bg-[#C8A24A] text-[#0A0A0B] font-semibold'
-                : 'text-[#F8F5F0]/75 hover:text-white'
+                ? 'bg-[#09090B] text-white'
+                : 'text-[#52525B] hover:text-[#09090B] hover:bg-[#F4F4F5]'
             }`}
           >
             <Archive className="w-3.5 h-3.5" />
@@ -192,20 +192,20 @@ export function HousekeepingModule() {
 
       {/* KPI Summary Bar */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-        <div className="bg-[#141416] border border-emerald-500/25 p-4">
-          <p className="text-[10px] uppercase tracking-[0.2em] text-emerald-400">Inspected Ready</p>
-          <p className="font-serif text-3xl text-[#F8F5F0] mt-1 tabular-nums">{summary.inspected}</p>
+        <div className="bg-white border border-emerald-300 p-4">
+          <p className="text-[10px] uppercase tracking-[0.2em] text-emerald-700">Inspected Ready</p>
+          <p className="font-serif text-3xl text-[#09090B] mt-1 tabular-nums">{summary.inspected}</p>
         </div>
-        <div className="bg-[#141416] border border-amber-500/25 p-4">
-          <p className="text-[10px] uppercase tracking-[0.2em] text-amber-400">Dirty / In Progress</p>
-          <p className="font-serif text-3xl text-[#F8F5F0] mt-1 tabular-nums">{summary.dirty}</p>
+        <div className="bg-white border border-amber-300 p-4">
+          <p className="text-[10px] uppercase tracking-[0.2em] text-amber-700">Dirty / In Progress</p>
+          <p className="font-serif text-3xl text-[#09090B] mt-1 tabular-nums">{summary.dirty}</p>
         </div>
         <button
           type="button"
           onClick={() => setTab('concierge')}
-          className="text-left bg-[#141416] border border-[#C8A24A]/40 hover:border-[#E6CA7E] p-4 transition-colors"
+          className="text-left bg-white border border-[#09090B]/45 hover:border-[#09090B] p-4 transition-colors"
         >
-          <p className="text-[10px] uppercase tracking-[0.2em] text-[#E6CA7E] flex items-center gap-1.5">
+          <p className="text-[10px] uppercase tracking-[0.2em] text-[#09090B] flex items-center gap-1.5">
             <BellRing className="w-3 h-3" />
             Live QR Requests
           </p>
@@ -216,13 +216,13 @@ export function HousekeepingModule() {
             {summary.openQrRequests}
           </p>
         </button>
-        <div className="bg-[#141416] border border-red-500/25 p-4">
-          <p className="text-[10px] uppercase tracking-[0.2em] text-red-400">Out of Order (OOO)</p>
-          <p className="font-serif text-3xl text-[#F8F5F0] mt-1 tabular-nums">{summary.ooo}</p>
+        <div className="bg-white border border-rose-300 p-4">
+          <p className="text-[10px] uppercase tracking-[0.2em] text-rose-700">Out of Order (OOO)</p>
+          <p className="font-serif text-3xl text-[#09090B] mt-1 tabular-nums">{summary.ooo}</p>
         </div>
-        <div className="bg-[#141416] border border-[#C8A24A]/25 p-4">
-          <p className="text-[10px] uppercase tracking-[0.2em] text-[#E6CA7E]">Open MEP Tickets</p>
-          <p className="font-serif text-3xl text-[#F8F5F0] mt-1 tabular-nums">
+        <div className="bg-white border border-[#D4D4D8] p-4">
+          <p className="text-[10px] uppercase tracking-[0.2em] text-[#09090B]">Open MEP Tickets</p>
+          <p className="font-serif text-3xl text-[#09090B] mt-1 tabular-nums">
             {summary.openTickets}
           </p>
         </div>
@@ -237,8 +237,8 @@ export function HousekeepingModule() {
               onClick={() => setCleanFilter('all')}
               className={`px-3 py-1.5 text-xs border ${
                 cleanFilter === 'all'
-                  ? 'bg-[#C8A24A] text-[#0A0A0B] border-[#C8A24A] font-semibold'
-                  : 'bg-[#141416] text-[#F8F5F0]/75 border-white/15'
+                  ? 'bg-[#09090B] text-white border-[#09090B] font-semibold'
+                  : 'bg-white text-[#27272A] border-[#E4E4E7]'
               }`}
             >
               All Suites ({state.housekeeping.length})
@@ -250,8 +250,8 @@ export function HousekeepingModule() {
                 onClick={() => setCleanFilter(st)}
                 className={`px-3 py-1.5 text-xs border ${
                   cleanFilter === st
-                    ? 'bg-[#C8A24A] text-[#0A0A0B] border-[#C8A24A] font-semibold'
-                    : 'bg-[#141416] text-[#F8F5F0]/75 border-white/15'
+                    ? 'bg-[#09090B] text-white border-[#09090B] font-semibold'
+                    : 'bg-white text-[#27272A] border-[#E4E4E7]'
                 }`}
               >
                 {st} ({state.housekeeping.filter((h) => h.cleanState === st).length})
@@ -259,10 +259,10 @@ export function HousekeepingModule() {
             ))}
           </div>
 
-          <div className="overflow-x-auto bg-[#141416] border border-[#C8A24A]/20">
+          <div className="overflow-x-auto bg-white border border-[#D4D4D8]">
             <table className="w-full text-xs text-left">
               <thead>
-                <tr className="border-b border-[#C8A24A]/20 bg-[#0A0A0B] text-[#F8F5F0]/60 uppercase tracking-wider">
+                <tr className="border-b border-[#D4D4D8] bg-[#FAFAFA] text-[#52525B] uppercase tracking-wider">
                   <th className="p-3.5">Room &amp; PMS Status</th>
                   <th className="p-3.5">Attendant</th>
                   <th className="p-3.5">Priority</th>
@@ -271,22 +271,22 @@ export function HousekeepingModule() {
                   <th className="p-3.5 text-right">Quick Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-white/10">
+              <tbody className="divide-y divide-[#E4E4E7]">
                 {filteredHk.map((hk) => {
                   const room = state.rooms.find((r) => r.number === hk.roomNumber);
                   const cat = state.roomCategories.find((c) => c.id === room?.categoryId);
                   return (
-                    <tr key={hk.roomNumber} className="hover:bg-white/[0.02]">
+                    <tr key={hk.roomNumber} className="hover:bg-[#F4F4F5]">
                       <td className="p-3.5">
                         <div className="flex items-center gap-2">
-                          <span className="font-mono text-sm font-semibold text-[#F8F5F0]">
+                          <span className="font-mono text-sm font-semibold text-[#09090B]">
                             {hk.roomNumber}
                           </span>
-                          <span className="text-[10px] uppercase px-1.5 py-0.5 bg-[#0A0A0B] border border-white/15 text-[#E6CA7E]">
+                          <span className="text-[10px] uppercase px-1.5 py-0.5 bg-[#FAFAFA] border border-[#E4E4E7] text-[#09090B]">
                             {room?.status.replace('_', ' ')}
                           </span>
                         </div>
-                        <p className="text-[11px] text-[#F8F5F0]/50 mt-0.5">
+                        <p className="text-[11px] text-[#71717A] mt-0.5">
                           {cat?.name}
                           {room?.currentGuest ? ` · ${room.currentGuest.guestName}` : ''}
                         </p>
@@ -299,7 +299,7 @@ export function HousekeepingModule() {
                           onChange={(e) =>
                             updateHousekeepingRecord(hk.roomNumber, { attendant: e.target.value })
                           }
-                          className="px-2.5 py-1.5 bg-[#0A0A0B] border border-white/15 text-[#F8F5F0]"
+                          className="px-2.5 py-1.5 bg-[#FAFAFA] border border-[#E4E4E7] text-[#09090B]"
                         >
                           {HOUSEKEEPING_ATTENDANTS.map((att) => (
                             <option key={att} value={att}>
@@ -318,12 +318,12 @@ export function HousekeepingModule() {
                               priority: e.target.value as HousekeepingRecord['priority'],
                             })
                           }
-                          className={`px-2 py-1.5 bg-[#0A0A0B] border text-xs ${
+                          className={`px-2 py-1.5 bg-[#FAFAFA] border text-xs ${
                             hk.priority === 'Urgent'
-                              ? 'border-red-500/45 text-red-300'
+                              ? 'border-rose-300 text-rose-800'
                               : hk.priority === 'High VIP'
-                                ? 'border-[#C8A24A]/50 text-[#E6CA7E]'
-                                : 'border-white/15 text-[#F8F5F0]/75'
+                                ? 'border-[#09090B]/45 text-[#09090B]'
+                                : 'border-[#E4E4E7] text-[#27272A]'
                           }`}
                         >
                           <option value="Normal">Normal</option>
@@ -341,7 +341,7 @@ export function HousekeepingModule() {
                               cleanState: e.target.value as HousekeepingRecord['cleanState'],
                             })
                           }
-                          className="px-2.5 py-1.5 bg-[#0A0A0B] border border-[#C8A24A]/30 text-[#F8F5F0]"
+                          className="px-2.5 py-1.5 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
                         >
                           {CLEAN_STATES.map((st) => (
                             <option key={st} value={st}>
@@ -362,7 +362,7 @@ export function HousekeepingModule() {
                                   linenChanged: e.target.checked,
                                 })
                               }
-                              className="accent-[#C8A24A]"
+                              className="accent-[#09090B]"
                             />
                             Linen
                           </label>
@@ -375,7 +375,7 @@ export function HousekeepingModule() {
                                   minibarChecked: e.target.checked,
                                 })
                               }
-                              className="accent-[#C8A24A]"
+                              className="accent-[#09090B]"
                             />
                             Minibar
                           </label>
@@ -388,7 +388,7 @@ export function HousekeepingModule() {
                                   amenitiesRestocked: e.target.checked,
                                 })
                               }
-                              className="accent-[#C8A24A]"
+                              className="accent-[#09090B]"
                             />
                             Amenities
                           </label>
@@ -413,7 +413,7 @@ export function HousekeepingModule() {
                             Inspect &amp; Release
                           </button>
                         ) : (
-                          <span className="inline-flex items-center gap-1 text-emerald-400 text-[11px]">
+                          <span className="inline-flex items-center gap-1 text-emerald-700 text-[11px]">
                             <CheckCircle2 className="w-3.5 h-3.5" />
                             {hk.lastCleanedAt}
                           </span>
@@ -432,10 +432,10 @@ export function HousekeepingModule() {
       {tab === 'concierge' && (
         <div data-testid="hk-concierge-dispatch-board" className="space-y-4">
           {state.conciergeRequests.length === 0 ? (
-            <div className="bg-[#141416] border border-[#C8A24A]/20 p-10 text-center space-y-2">
-              <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto" />
-              <p className="font-serif text-2xl text-[#F8F5F0]">No Room QR Requests Pending</p>
-              <p className="text-xs text-[#F8F5F0]/60">
+            <div className="bg-white border border-[#D4D4D8] p-10 text-center space-y-2">
+              <CheckCircle2 className="w-8 h-8 text-emerald-700 mx-auto" />
+              <p className="font-serif text-2xl text-[#09090B]">No Room QR Requests Pending</p>
+              <p className="text-xs text-[#52525B]">
                 When guests scan their in-room QR card for towels, cleaning, water, or AC support,
                 requests arrive here instantaneously.
               </p>
@@ -446,40 +446,40 @@ export function HousekeepingModule() {
                 <div
                   key={req.id}
                   data-testid={`hk-concierge-card-${req.requestCode}`}
-                  className={`bg-[#141416] border p-5 flex flex-wrap items-start justify-between gap-4 ${
+                  className={`bg-white border p-5 flex flex-wrap items-start justify-between gap-4 ${
                     req.status === 'Completed'
-                      ? 'border-emerald-500/25 opacity-75'
+                      ? 'border-emerald-300 opacity-75'
                       : req.priority === 'Urgent'
-                      ? 'border-amber-500/50'
-                      : 'border-[#C8A24A]/30'
+                      ? 'border-amber-300'
+                      : 'border-[#D4D4D8]'
                   }`}
                 >
                   <div className="space-y-1.5 max-w-2xl">
-                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#F8F5F0]/65">
-                      <span className="font-mono font-semibold text-[#E6CA7E]">
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#52525B]">
+                      <span className="font-mono font-semibold text-[#09090B]">
                         {req.requestCode}
                       </span>
                       <span aria-hidden="true">·</span>
-                      <span className="font-semibold text-[#F8F5F0]">
+                      <span className="font-semibold text-[#09090B]">
                         Room {req.roomNumber} ({req.guestName})
                       </span>
                       <span aria-hidden="true">·</span>
                       <span>{req.department}</span>
                       <span aria-hidden="true">·</span>
                       <span className="inline-flex items-center gap-1 font-mono tabular-nums">
-                        <Clock className="w-3 h-3 text-[#C8A24A]" />
+                        <Clock className="w-3 h-3 text-[#09090B]" />
                         {req.createdAtLabel} (SLA {req.slaTargetMins}m)
                       </span>
                       {req.priority === 'Urgent' && (
                         <>
                           <span aria-hidden="true">·</span>
-                          <span className="text-amber-300 font-semibold">Urgent Priority</span>
+                          <span className="text-amber-900 font-semibold">Urgent Priority</span>
                         </>
                       )}
                     </div>
-                    <p className="text-base font-medium text-[#F8F5F0]">{req.category}</p>
-                    <p className="text-xs text-[#F8F5F0]/72">{req.notes}</p>
-                    <div className="flex flex-wrap items-center gap-3 pt-1 text-xs text-[#F8F5F0]/55">
+                    <p className="text-base font-medium text-[#09090B]">{req.category}</p>
+                    <p className="text-xs text-[#52525B]">{req.notes}</p>
+                    <div className="flex flex-wrap items-center gap-3 pt-1 text-xs text-[#52525B]">
                       <label className="inline-flex items-center gap-2">
                         <span>Assigned Staff:</span>
                         <select
@@ -488,7 +488,7 @@ export function HousekeepingModule() {
                           onChange={(e) =>
                             updateConciergeRequestStatus(req.id, req.status, e.target.value)
                           }
-                          className="px-2.5 py-1 bg-[#0A0A0B] border border-white/15 text-[#F8F5F0] text-xs"
+                          className="px-2.5 py-1 bg-[#FAFAFA] border border-[#E4E4E7] text-[#09090B] text-xs"
                         >
                           {[
                             ...new Set([
@@ -505,7 +505,7 @@ export function HousekeepingModule() {
                         </select>
                       </label>
                       {req.completedAtLabel && (
-                        <span className="text-emerald-400">
+                        <span className="text-emerald-700">
                           Completed at {req.completedAtLabel}
                         </span>
                       )}
@@ -523,9 +523,9 @@ export function HousekeepingModule() {
                           className={`px-3 py-1.5 text-[11px] border transition-colors whitespace-nowrap ${
                             req.status === st
                               ? st === 'Completed'
-                                ? 'bg-emerald-700 border-emerald-500 text-white font-semibold'
-                                : 'bg-[#C8A24A] border-[#C8A24A] text-[#0A0A0B] font-semibold'
-                              : 'bg-[#0A0A0B] border-white/15 text-[#F8F5F0]/70 hover:border-[#C8A24A]/50'
+                                ? 'bg-emerald-700 border-emerald-300 text-white font-semibold'
+                                : 'bg-[#09090B] border-[#09090B] text-white font-semibold'
+                              : 'bg-[#FAFAFA] border-[#E4E4E7] text-[#52525B] hover:border-[#09090B]/45'
                           }`}
                         >
                           {st}
@@ -545,31 +545,31 @@ export function HousekeepingModule() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <form
             onSubmit={handleCreateTicket}
-            className="lg:col-span-4 bg-[#141416] border border-[#C8A24A]/25 p-5 space-y-4 text-xs"
+            className="lg:col-span-4 bg-white border border-[#D4D4D8] p-5 space-y-4 text-xs"
           >
-            <p className="text-[11px] uppercase tracking-[0.2em] text-[#C8A24A] flex items-center gap-2">
+            <p className="text-[11px] uppercase tracking-[0.2em] text-[#09090B] flex items-center gap-2">
               <Plus className="w-3.5 h-3.5" />
               Log Engineering Work Order
             </p>
             <div className="space-y-3">
               <div>
-                <label className="block text-[#F8F5F0]/65 mb-1">Room Number or Property Area</label>
+                <label className="block text-[#52525B] mb-1">Room Number or Property Area</label>
                 <input
                   type="text"
                   required
                   placeholder="e.g. 104, 303, Grand Banquet Hall"
                   value={mtRoom}
                   onChange={(e) => setMtRoom(e.target.value)}
-                  className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                  className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
                 />
               </div>
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="block text-[#F8F5F0]/65 mb-1">Category</label>
+                  <label className="block text-[#52525B] mb-1">Category</label>
                   <select
                     value={mtCategory}
                     onChange={(e) => setMtCategory(e.target.value as MaintenanceCategory)}
-                    className="w-full px-2.5 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                    className="w-full px-2.5 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
                   >
                     {MAINT_CATEGORIES.map((c) => (
                       <option key={c} value={c}>
@@ -579,13 +579,13 @@ export function HousekeepingModule() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[#F8F5F0]/65 mb-1">Priority</label>
+                  <label className="block text-[#52525B] mb-1">Priority</label>
                   <select
                     value={mtPriority}
                     onChange={(e) =>
                       setMtPriority(e.target.value as MaintenanceTicket['priority'])
                     }
-                    className="w-full px-2.5 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                    className="w-full px-2.5 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
                   >
                     <option value="Low">Low</option>
                     <option value="Medium">Medium</option>
@@ -594,50 +594,50 @@ export function HousekeepingModule() {
                 </div>
               </div>
               <div>
-                <label className="block text-[#F8F5F0]/65 mb-1">Fault Description *</label>
+                <label className="block text-[#52525B] mb-1">Fault Description *</label>
                 <textarea
                   rows={3}
                   required
                   placeholder="Describe the repair or calibration required..."
                   value={mtDesc}
                   onChange={(e) => setMtDesc(e.target.value)}
-                  className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                  className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
                 />
               </div>
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="block text-[#F8F5F0]/65 mb-1">Assign Technician</label>
+                  <label className="block text-[#52525B] mb-1">Assign Technician</label>
                   <input
                     type="text"
                     value={mtAssignee}
                     onChange={(e) => setMtAssignee(e.target.value)}
-                    className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                    className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[#F8F5F0]/65 mb-1">Est. Spares Cost ₹</label>
+                  <label className="block text-[#52525B] mb-1">Est. Spares Cost ₹</label>
                   <input
                     type="number"
                     min={0}
                     value={mtCost}
                     onChange={(e) => setMtCost(e.target.value)}
-                    className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0] font-mono"
+                    className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B] font-mono"
                   />
                 </div>
               </div>
-              <label className="flex items-center gap-2 text-[#F8F5F0]/80 cursor-pointer pt-1">
+              <label className="flex items-center gap-2 text-[#27272A] cursor-pointer pt-1">
                 <input
                   type="checkbox"
                   checked={mtBlockRoom}
                   onChange={(e) => setMtBlockRoom(e.target.checked)}
-                  className="accent-[#C8A24A]"
+                  className="accent-[#09090B]"
                 />
                 Block room as Out-of-Order (Maintenance) on PMS Rack
               </label>
             </div>
             <button
               type="submit"
-              className="w-full py-3 bg-[#C8A24A] text-[#0A0A0B] font-semibold uppercase tracking-[0.14em] hover:bg-[#E6CA7E]"
+              className="w-full py-3 bg-[#09090B] text-white font-semibold uppercase tracking-[0.14em] hover:bg-[#09090B]"
             >
               Create Work Order
             </button>
@@ -647,32 +647,32 @@ export function HousekeepingModule() {
             {state.maintenanceTickets.map((ticket) => (
               <div
                 key={ticket.id}
-                className="bg-[#141416] border border-white/10 p-5 flex flex-wrap items-start justify-between gap-4"
+                className="bg-white border border-[#E4E4E7] p-5 flex flex-wrap items-start justify-between gap-4"
               >
                 <div className="space-y-1.5 max-w-xl">
                   <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                    <span className="font-mono font-semibold text-[#C8A24A]">
+                    <span className="font-mono font-semibold text-[#09090B]">
                       {ticket.ticketCode}
                     </span>
-                    <span className="px-2 py-0.5 bg-[#0A0A0B] border border-white/15 text-[#F8F5F0]">
+                    <span className="px-2 py-0.5 bg-[#FAFAFA] border border-[#E4E4E7] text-[#09090B]">
                       {ticket.roomOrArea}
                     </span>
-                    <span className="text-[#F8F5F0]/60">{ticket.category}</span>
+                    <span className="text-[#52525B]">{ticket.category}</span>
                     <span
                       className={`inline-flex items-center gap-1 font-semibold ${
                         ticket.priority === 'Critical'
-                          ? 'text-red-400'
+                          ? 'text-rose-700'
                           : ticket.priority === 'Medium'
-                            ? 'text-amber-300'
-                            : 'text-emerald-400'
+                            ? 'text-amber-900'
+                            : 'text-emerald-700'
                       }`}
                     >
                       {ticket.priority === 'Critical' && <AlertTriangle className="w-3 h-3" />}
                       {ticket.priority}
                     </span>
                   </div>
-                  <p className="text-sm text-[#F8F5F0]">{ticket.description}</p>
-                  <p className="text-xs text-[#F8F5F0]/55">
+                  <p className="text-sm text-[#09090B]">{ticket.description}</p>
+                  <p className="text-xs text-[#52525B]">
                     Assigned: {ticket.assignedTo} · Est. {formatINR(ticket.estimatedCost)} ·{' '}
                     {ticket.createdAt}
                   </p>
@@ -687,9 +687,9 @@ export function HousekeepingModule() {
                       className={`px-3 py-1.5 text-[11px] border transition-colors ${
                         ticket.status === st
                           ? st === 'Resolved'
-                            ? 'bg-emerald-700 border-emerald-500 text-white font-semibold'
-                            : 'bg-[#C8A24A] border-[#C8A24A] text-[#0A0A0B] font-semibold'
-                          : 'bg-[#0A0A0B] border-white/15 text-[#F8F5F0]/70 hover:border-[#C8A24A]/50'
+                            ? 'bg-emerald-700 border-emerald-300 text-white font-semibold'
+                            : 'bg-[#09090B] border-[#09090B] text-white font-semibold'
+                          : 'bg-[#FAFAFA] border-[#E4E4E7] text-[#52525B] hover:border-[#09090B]/45'
                       }`}
                     >
                       {st}
@@ -707,38 +707,38 @@ export function HousekeepingModule() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <form
             onSubmit={handleCreateLostFound}
-            className="lg:col-span-4 bg-[#141416] border border-[#C8A24A]/25 p-5 space-y-3.5 text-xs"
+            className="lg:col-span-4 bg-white border border-[#D4D4D8] p-5 space-y-3.5 text-xs"
           >
-            <p className="text-[11px] uppercase tracking-[0.2em] text-[#C8A24A]">
+            <p className="text-[11px] uppercase tracking-[0.2em] text-[#09090B]">
               Log Lost &amp; Found Article
             </p>
             <div>
-              <label className="block text-[#F8F5F0]/65 mb-1">Item Description *</label>
+              <label className="block text-[#52525B] mb-1">Item Description *</label>
               <input
                 type="text"
                 required
                 placeholder="e.g. Titanium Watch, Passport Holder..."
                 value={lfItem}
                 onChange={(e) => setLfItem(e.target.value)}
-                className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
               />
             </div>
             <div>
-              <label className="block text-[#F8F5F0]/65 mb-1">Found Location *</label>
+              <label className="block text-[#52525B] mb-1">Found Location *</label>
               <input
                 type="text"
                 required
                 value={lfLocation}
                 onChange={(e) => setLfLocation(e.target.value)}
-                className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
               />
             </div>
             <div>
-              <label className="block text-[#F8F5F0]/65 mb-1">Found By Staff</label>
+              <label className="block text-[#52525B] mb-1">Found By Staff</label>
               <select
                 value={lfFoundBy}
                 onChange={(e) => setLfFoundBy(e.target.value)}
-                className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
               >
                 {HOUSEKEEPING_ATTENDANTS.map((att) => (
                   <option key={att} value={att}>
@@ -748,28 +748,28 @@ export function HousekeepingModule() {
               </select>
             </div>
             <div>
-              <label className="block text-[#F8F5F0]/65 mb-1">Suspected Guest Name (Optional)</label>
+              <label className="block text-[#52525B] mb-1">Suspected Guest Name (Optional)</label>
               <input
                 type="text"
                 placeholder="Guest name if identified"
                 value={lfGuest}
                 onChange={(e) => setLfGuest(e.target.value)}
-                className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
               />
             </div>
             <div>
-              <label className="block text-[#F8F5F0]/65 mb-1">Safe / Vault Storage Remarks</label>
+              <label className="block text-[#52525B] mb-1">Safe / Vault Storage Remarks</label>
               <input
                 type="text"
                 placeholder="e.g. Front Office Safe Locker #3"
                 value={lfRemarks}
                 onChange={(e) => setLfRemarks(e.target.value)}
-                className="w-full px-3 py-2 bg-[#0A0A0B] border border-[#C8A24A]/25 text-[#F8F5F0]"
+                className="w-full px-3 py-2 bg-[#FAFAFA] border border-[#D4D4D8] text-[#09090B]"
               />
             </div>
             <button
               type="submit"
-              className="w-full py-3 bg-[#C8A24A] text-[#0A0A0B] font-semibold uppercase tracking-[0.14em] hover:bg-[#E6CA7E]"
+              className="w-full py-3 bg-[#09090B] text-white font-semibold uppercase tracking-[0.14em] hover:bg-[#09090B]"
             >
               Register Article
             </button>
@@ -779,15 +779,15 @@ export function HousekeepingModule() {
             {state.lostAndFound.map((lf) => (
               <div
                 key={lf.id}
-                className="bg-[#141416] border border-white/10 p-5 flex flex-wrap items-center justify-between gap-4"
+                className="bg-white border border-[#E4E4E7] p-5 flex flex-wrap items-center justify-between gap-4"
               >
                 <div className="space-y-1">
-                  <p className="text-sm font-medium text-[#F8F5F0]">{lf.itemName}</p>
-                  <p className="text-xs text-[#F8F5F0]/60">
-                    Found at <span className="text-[#E6CA7E]">{lf.foundLocation}</span> by{' '}
+                  <p className="text-sm font-medium text-[#09090B]">{lf.itemName}</p>
+                  <p className="text-xs text-[#52525B]">
+                    Found at <span className="text-[#09090B]">{lf.foundLocation}</span> by{' '}
                     {lf.foundBy} on {lf.foundDate}
                   </p>
-                  {lf.remarks && <p className="text-xs text-[#F8F5F0]/45">{lf.remarks}</p>}
+                  {lf.remarks && <p className="text-xs text-[#71717A]">{lf.remarks}</p>}
                 </div>
                 <div className="flex items-center gap-2">
                   {(['Stored', 'Claimed', 'Disposed'] as const).map((st) => (
@@ -798,9 +798,9 @@ export function HousekeepingModule() {
                       className={`px-3 py-1.5 text-[11px] border ${
                         lf.status === st
                           ? st === 'Claimed'
-                            ? 'bg-emerald-700 border-emerald-500 text-white font-semibold'
-                            : 'bg-[#C8A24A] border-[#C8A24A] text-[#0A0A0B] font-semibold'
-                          : 'bg-[#0A0A0B] border-white/15 text-[#F8F5F0]/70'
+                            ? 'bg-emerald-700 border-emerald-300 text-white font-semibold'
+                            : 'bg-[#09090B] border-[#09090B] text-white font-semibold'
+                          : 'bg-[#FAFAFA] border-[#E4E4E7] text-[#52525B]'
                       }`}
                     >
                       {st}

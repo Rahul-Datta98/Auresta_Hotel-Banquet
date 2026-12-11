@@ -24,7 +24,10 @@ const origConsoleError = console.error;
 console.error = (...args: unknown[]) => {
   origConsoleError.apply(console, args);
   const msg = args.map((a) => String(a)).join(' ');
-  if (msg.includes('OverQuotaMapError') || msg.includes('QuotaExceededError')) {
+  const isMapsQuota =
+    msg.includes('OverQuotaMapError') ||
+    (msg.includes('QuotaExceededError') && /maps|google|gmp/i.test(msg));
+  if (isMapsQuota) {
     window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
   }
 };

@@ -168,6 +168,75 @@
         "status",
         "createdAt"
       ]
+    },
+    "EncryptedKycVaultRecord": {
+      "title": "EncryptedKycVaultRecord",
+      "description": "Zero-plaintext AES-256-GCM encrypted guest Indian ID or International Passport & FRRO KYC record isolated from operational collections.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "propertyId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookingId": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "roomNumber": { "type": "string", "minLength": 1, "maxLength": 16 },
+        "guestName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "citizenType": { "type": "string", "enum": ["indian", "international"] },
+        "nationality": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "isoCountryCode": { "type": "string", "pattern": "^[A-Z]{3}$", "maxLength": 3 },
+        "documentType": {
+          "type": "string",
+          "enum": ["Aadhaar Card", "Passport", "Driving License", "Voter ID", "PAN Card"]
+        },
+        "maskedNumber": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "maskedVisaNumber": { "type": "string", "maxLength": 32 },
+        "documentExpiry": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "maxLength": 10 },
+        "visaCategory": { "type": "string", "maxLength": 64 },
+        "visaExpiry": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "maxLength": 10 },
+        "portOfEntry": { "type": "string", "maxLength": 100 },
+        "frroRequired": { "type": "boolean" },
+        "frroStatus": { "type": "string", "enum": ["not_required", "ready_to_file", "filed"] },
+        "mrzVerified": { "type": "boolean" },
+        "verificationScore": { "type": "number" },
+        "checksPassed": { "type": "number" },
+        "checksTotal": { "type": "number" },
+        "status": { "type": "string", "enum": ["verified", "revoked"] },
+        "verifiedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "verifiedBy": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "documentFingerprint": { "type": "string", "pattern": "^[a-f0-9]{64}$", "maxLength": 64 },
+        "algorithm": { "type": "string", "enum": ["AES-256-GCM"] },
+        "ivHex": { "type": "string", "pattern": "^[a-f0-9]{24}$", "maxLength": 24 },
+        "saltHex": { "type": "string", "pattern": "^[a-f0-9]{32}$", "maxLength": 32 },
+        "encryptedPayload": { "type": "string", "minLength": 24, "maxLength": 8192 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "propertyId",
+        "bookingId",
+        "roomNumber",
+        "guestName",
+        "citizenType",
+        "nationality",
+        "isoCountryCode",
+        "documentType",
+        "maskedNumber",
+        "frroRequired",
+        "frroStatus",
+        "mrzVerified",
+        "verificationScore",
+        "checksPassed",
+        "checksTotal",
+        "status",
+        "verifiedByUid",
+        "verifiedBy",
+        "documentFingerprint",
+        "algorithm",
+        "ivHex",
+        "saltHex",
+        "encryptedPayload",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -198,6 +267,10 @@
     "/properties/{propertyId}/audits/{auditDate}": {
       "schema": { "$ref": "#/entities/NightAuditRecord" },
       "description": "Immutable finalized Night Audit snapshots per business date."
+    },
+    "/properties/{propertyId}/kycVault/{recordId}": {
+      "schema": { "$ref": "#/entities/EncryptedKycVaultRecord" },
+      "description": "Zero-plaintext AES-256-GCM encrypted guest Indian ID and International Passport/FRRO verification vault restricted to GM/Owner and Front Office staff."
     }
   }
 }

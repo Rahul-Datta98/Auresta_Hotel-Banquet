@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Check, Copy, ExternalLink, MessageCircle, X } from 'lucide-react';
 import { useAurestaStore } from '../store/useAurestaStore';
 import { buildWhatsAppUrl } from '../utils/hotelLogic';
@@ -7,6 +7,15 @@ export function WhatsAppModal() {
   const { whatsappModal, closeWhatsAppModal, recordWhatsAppDispatch } = useAurestaStore();
   const [copied, setCopied] = useState(false);
   const [dispatched, setDispatched] = useState(false);
+
+  useEffect(() => {
+    if (!whatsappModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeWhatsAppModal();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [whatsappModal, closeWhatsAppModal]);
 
   if (!whatsappModal) return null;
 
@@ -34,8 +43,12 @@ export function WhatsAppModal() {
       role="dialog"
       aria-modal="true"
       aria-labelledby="wa-modal-title"
+      onClick={closeWhatsAppModal}
     >
-      <div className="w-full max-w-lg bg-[#141416] border border-[#C8A24A]/30 text-[#F8F5F0] shadow-2xl overflow-hidden">
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-lg bg-[#141416] border border-[#C8A24A]/30 text-[#F8F5F0] shadow-2xl overflow-hidden"
+      >
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-[#C8A24A]/20 bg-[#0A0A0B]">
           <div className="flex items-center gap-3">

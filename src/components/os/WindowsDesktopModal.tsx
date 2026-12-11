@@ -84,7 +84,7 @@ export function WindowsInstallButton({ compact = false }: WindowsInstallButtonPr
         title="Install Offline ERP App on Computer or Phone"
         className={`glass-hover-btn w-full flex items-center ${
           compact ? 'justify-center px-2 py-2' : 'justify-between px-2.5 py-2'
-        } border border-[#C8A24A]/40 bg-[#C8A24A]/10 text-[#E6CA7E] text-[11px] font-medium`}
+        } border border-[#09090B]/45 bg-[#F4F4F5] text-[#09090B] text-[11px] font-medium`}
       >
         <span className="inline-flex items-center gap-2 min-w-0">
           <MonitorDown className="w-3.5 h-3.5 shrink-0" />
@@ -113,18 +113,18 @@ export function WindowsInstallButton({ compact = false }: WindowsInstallButtonPr
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 8, scale: 0.98 }}
               transition={{ duration: 0.16 }}
-              className="w-full max-w-2xl bg-[#111114]/95 backdrop-blur-xl border border-[#C8A24A]/45 shadow-[0_32px_90px_rgba(0,0,0,0.85)] overflow-hidden"
+              className="w-full max-w-2xl bg-white backdrop-blur-xl border border-[#09090B]/45 shadow-[0_24px_60px_rgba(9,9,11,0.12)] overflow-hidden"
             >
-              <div className="px-6 py-4 border-b border-white/10 flex items-center justify-between gap-4 bg-[#0B0B0E]/80">
+              <div className="px-6 py-4 border-b border-[#E4E4E7] flex items-center justify-between gap-4 bg-white">
                 <div className="flex items-center gap-3">
-                  <div className="p-2 bg-[#C8A24A]/15 border border-[#C8A24A]/40 text-[#E6CA7E]">
+                  <div className="p-2 bg-[#F4F4F5] border border-[#09090B]/45 text-[#09090B]">
                     <Laptop className="w-4 h-4" />
                   </div>
                   <div>
-                    <p className="text-[10px] uppercase tracking-[0.22em] text-[#E6CA7E]">
+                    <p className="text-[10px] uppercase tracking-[0.22em] text-[#09090B]">
                       Serverless Offline PWA Software · Computer &amp; Phone
                     </p>
-                    <h3 id="windows-erp-install-title" className="font-serif text-2xl text-[#F6F2EA]">
+                    <h3 id="windows-erp-install-title" className="font-serif text-2xl text-[#09090B]">
                       Install {state.propertyConfig.hotelName} ERP on PC or Phone
                     </h3>
                   </div>
@@ -133,7 +133,7 @@ export function WindowsInstallButton({ compact = false }: WindowsInstallButtonPr
                   type="button"
                   onClick={() => setModalOpen(false)}
                   aria-label="Close installer dialog"
-                  className="glass-hover-btn p-2 border border-white/15 text-[#F6F2EA]/70 hover:text-white"
+                  className="glass-hover-btn p-2 border border-[#E4E4E7] text-[#52525B] hover:text-[#09090B]"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -142,41 +142,41 @@ export function WindowsInstallButton({ compact = false }: WindowsInstallButtonPr
               <div className="p-6 space-y-5 text-xs">
                 {/* Live Local Database Status Strip */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div className="glass-hover-panel p-3.5 bg-[#0A0A0D] border border-white/10">
-                    <p className="text-[10px] uppercase tracking-[0.16em] text-[#F6F2EA]/50 flex items-center gap-1.5">
-                      <Database className="w-3.5 h-3.5 text-[#E6CA7E]" />
+                  <div className="glass-hover-panel p-3.5 bg-[#FAFAFA] border border-[#E4E4E7]">
+                    <p className="text-[10px] uppercase tracking-[0.16em] text-[#71717A] flex items-center gap-1.5">
+                      <Database className="w-3.5 h-3.5 text-[#09090B]" />
                       Local Database
                     </p>
-                    <p className="text-sm font-medium text-[#F6F2EA] mt-1">
+                    <p className="text-sm font-medium text-[#09090B] mt-1">
                       {localDbStats.engine}
                     </p>
-                    <p className="font-mono text-[10px] text-emerald-300 mt-0.5 tabular-nums">
+                    <p className="font-mono text-[10px] text-emerald-800 mt-0.5 tabular-nums">
                       {localDbStats.totalRecords} live hotel records saved
                     </p>
                   </div>
 
-                  <div className="glass-hover-panel p-3.5 bg-[#0A0A0D] border border-white/10">
-                    <p className="text-[10px] uppercase tracking-[0.16em] text-[#F6F2EA]/50 flex items-center gap-1.5">
-                      <HardDrive className="w-3.5 h-3.5 text-[#E6CA7E]" />
+                  <div className="glass-hover-panel p-3.5 bg-[#FAFAFA] border border-[#E4E4E7]">
+                    <p className="text-[10px] uppercase tracking-[0.16em] text-[#71717A] flex items-center gap-1.5">
+                      <HardDrive className="w-3.5 h-3.5 text-[#09090B]" />
                       Disk Capacity
                     </p>
-                    <p className="text-sm font-mono font-medium text-[#F6F2EA] mt-1 tabular-nums">
+                    <p className="text-sm font-mono font-medium text-[#09090B] mt-1 tabular-nums">
                       {formatBytesCompact(localDbStats.estimatedUsageBytes)} used
                     </p>
-                    <p className="font-mono text-[10px] text-[#F6F2EA]/55 mt-0.5 tabular-nums">
+                    <p className="font-mono text-[10px] text-[#52525B] mt-0.5 tabular-nums">
                       {formatBytesCompact(localDbStats.estimatedQuotaBytes)} available
                     </p>
                   </div>
 
-                  <div className="glass-hover-panel p-3.5 bg-[#0A0A0D] border border-white/10">
-                    <p className="text-[10px] uppercase tracking-[0.16em] text-[#F6F2EA]/50 flex items-center gap-1.5">
-                      <WifiOff className="w-3.5 h-3.5 text-[#E6CA7E]" />
+                  <div className="glass-hover-panel p-3.5 bg-[#FAFAFA] border border-[#E4E4E7]">
+                    <p className="text-[10px] uppercase tracking-[0.16em] text-[#71717A] flex items-center gap-1.5">
+                      <WifiOff className="w-3.5 h-3.5 text-[#09090B]" />
                       Offline Engine
                     </p>
-                    <p className="text-sm font-medium text-emerald-300 mt-1">
+                    <p className="text-sm font-medium text-emerald-800 mt-1">
                       {swReady ? 'Offline Cached & Ready' : 'PWA Worker Active'}
                     </p>
-                    <p className="text-[10px] text-[#F6F2EA]/55 mt-0.5">
+                    <p className="text-[10px] text-[#52525B] mt-0.5">
                       Zero internet or server fees required
                     </p>
                   </div>
@@ -184,13 +184,13 @@ export function WindowsInstallButton({ compact = false }: WindowsInstallButtonPr
 
                 {/* Three Direct Cross-Device Installation Options (Desktop, Phone, Windows Launcher) */}
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
-                  <div className="glass-hover-panel p-4 bg-[#161512] border border-[#C8A24A]/35 space-y-3 flex flex-col justify-between">
+                  <div className="glass-hover-panel p-4 bg-[#161512] border border-[#D4D4D8] space-y-3 flex flex-col justify-between">
                     <div className="space-y-2">
-                      <p className="text-[10px] uppercase tracking-[0.18em] text-[#E6CA7E] font-semibold inline-flex items-center gap-1.5">
+                      <p className="text-[10px] uppercase tracking-[0.18em] text-[#09090B] font-semibold inline-flex items-center gap-1.5">
                         <Laptop className="w-3.5 h-3.5" />
                         1 · Computer App (PC / Mac)
                       </p>
-                      <p className="text-[#F6F2EA]/75 leading-relaxed">
+                      <p className="text-[#27272A] leading-relaxed">
                         Installs as a native desktop app with taskbar icon, Start Menu shortcuts,
                         offline cache, and built-in IndexedDB database.
                       </p>
@@ -205,8 +205,8 @@ export function WindowsInstallButton({ compact = false }: WindowsInstallButtonPr
                         Install App Now
                       </button>
                     ) : (
-                      <div className="p-2.5 bg-[#0A0A0D] border border-white/10 text-[#F6F2EA]/75 text-[11px] space-y-1">
-                        <p className="font-medium text-[#E6CA7E]">Edge or Chrome:</p>
+                      <div className="p-2.5 bg-[#FAFAFA] border border-[#E4E4E7] text-[#27272A] text-[11px] space-y-1">
+                        <p className="font-medium text-[#09090B]">Edge or Chrome:</p>
                         <p>
                           Click the <strong>Install</strong> icon in the address bar (or Menu →
                           Apps → Install AurestaOS).
@@ -215,26 +215,26 @@ export function WindowsInstallButton({ compact = false }: WindowsInstallButtonPr
                     )}
                   </div>
 
-                  <div className="glass-hover-panel p-4 bg-[#121215] border border-white/12 space-y-3 flex flex-col justify-between">
+                  <div className="glass-hover-panel p-4 bg-white border border-[#E4E4E7] space-y-3 flex flex-col justify-between">
                     <div className="space-y-2">
-                      <p className="text-[10px] uppercase tracking-[0.18em] text-[#E6CA7E] font-semibold inline-flex items-center gap-1.5">
+                      <p className="text-[10px] uppercase tracking-[0.18em] text-[#09090B] font-semibold inline-flex items-center gap-1.5">
                         <Smartphone className="w-3.5 h-3.5" />
                         2 · Phone App (Android &amp; iOS)
                       </p>
-                      <p className="text-[#F6F2EA]/75 leading-relaxed">
+                      <p className="text-[#27272A] leading-relaxed">
                         Manage rooms, housekeeping, and POS orders directly from your mobile with
                         Quick-PIN sign-in and mobile bottom dock.
                       </p>
                     </div>
-                    <div className="p-2.5 bg-[#0A0A0D] border border-white/10 text-[#F6F2EA]/75 text-[11px] space-y-1">
+                    <div className="p-2.5 bg-[#FAFAFA] border border-[#E4E4E7] text-[#27272A] text-[11px] space-y-1">
                       {isIOS ? (
                         <>
-                          <p className="font-medium text-[#E6CA7E]">iPhone / iPad Safari:</p>
+                          <p className="font-medium text-[#09090B]">iPhone / iPad Safari:</p>
                           <p>Tap Share → &ldquo;Add to Home Screen&rdquo; for full-screen app mode.</p>
                         </>
                       ) : (
                         <>
-                          <p className="font-medium text-[#E6CA7E]">Android &amp; iPhone:</p>
+                          <p className="font-medium text-[#09090B]">Android &amp; iPhone:</p>
                           <p>
                             Android Chrome: Menu (⋮) → <strong>Install app</strong>. iPhone Safari:
                             Share → <strong>Add to Home Screen</strong>.
@@ -244,15 +244,15 @@ export function WindowsInstallButton({ compact = false }: WindowsInstallButtonPr
                     </div>
                   </div>
 
-                  <div className="glass-hover-panel p-4 bg-[#121215] border border-white/12 space-y-3 flex flex-col justify-between">
+                  <div className="glass-hover-panel p-4 bg-white border border-[#E4E4E7] space-y-3 flex flex-col justify-between">
                     <div className="space-y-2">
-                      <p className="text-[10px] uppercase tracking-[0.18em] text-[#E6CA7E] font-semibold inline-flex items-center gap-1.5">
+                      <p className="text-[10px] uppercase tracking-[0.18em] text-[#09090B] font-semibold inline-flex items-center gap-1.5">
                         <Download className="w-3.5 h-3.5" />
                         3 · Windows Reception .BAT
                       </p>
-                      <p className="text-[#F6F2EA]/75 leading-relaxed">
+                      <p className="text-[#27272A] leading-relaxed">
                         Frameless Windows 10/11 launcher storing a private{' '}
-                        <span className="font-mono text-[#E6CA7E]">AurestaOS_HotelDB</span> folder
+                        <span className="font-mono text-[#09090B]">AurestaOS_HotelDB</span> folder
                         on your front-desk PC.
                       </p>
                     </div>
@@ -260,7 +260,7 @@ export function WindowsInstallButton({ compact = false }: WindowsInstallButtonPr
                       type="button"
                       data-testid="download-windows-bat-btn"
                       onClick={handleDownloadWindowsBat}
-                      className="glass-hover-btn w-full py-2.5 px-3 bg-[#0A0A0D] border border-[#C8A24A]/50 text-[#E6CA7E] text-[10px] font-semibold uppercase tracking-[0.14em] inline-flex items-center justify-center gap-1.5"
+                      className="glass-hover-btn w-full py-2.5 px-3 bg-[#FAFAFA] border border-[#09090B]/45 text-[#09090B] text-[10px] font-semibold uppercase tracking-[0.14em] inline-flex items-center justify-center gap-1.5"
                     >
                       <Download className="w-3.5 h-3.5" />
                       Download Launcher (.BAT)
@@ -269,12 +269,12 @@ export function WindowsInstallButton({ compact = false }: WindowsInstallButtonPr
                 </div>
 
                 {/* Persistent Storage Lock + Full-Fledged Offline Guarantee */}
-                <div className="p-3.5 bg-[#0A0A0D] border border-white/10 flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5 text-[#F6F2EA]/75">
+                <div className="p-3.5 bg-[#FAFAFA] border border-[#E4E4E7] flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 text-[#27272A]">
                     {localDbStats.persistentGranted ? (
-                      <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                      <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
                     ) : (
-                      <ShieldCheck className="w-4 h-4 text-[#E6CA7E] shrink-0" />
+                      <ShieldCheck className="w-4 h-4 text-[#09090B] shrink-0" />
                     )}
                     <span>
                       {localDbStats.persistentGranted
@@ -286,7 +286,7 @@ export function WindowsInstallButton({ compact = false }: WindowsInstallButtonPr
                     <button
                       type="button"
                       onClick={() => void handleLockStorage()}
-                      className="glass-hover-btn px-3 py-1.5 border border-[#C8A24A]/45 text-[#E6CA7E] text-[10px] uppercase tracking-[0.14em] inline-flex items-center gap-1.5"
+                      className="glass-hover-btn px-3 py-1.5 border border-[#09090B]/45 text-[#09090B] text-[10px] uppercase tracking-[0.14em] inline-flex items-center gap-1.5"
                     >
                       <Lock className="w-3 h-3" />
                       Lock Local DB
@@ -295,7 +295,7 @@ export function WindowsInstallButton({ compact = false }: WindowsInstallButtonPr
                 </div>
 
                 {statusMessage && (
-                  <p className="p-3 bg-emerald-950/35 border border-emerald-500/35 text-emerald-200 text-[11px]">
+                  <p className="p-3 bg-emerald-50 border border-emerald-300 text-emerald-800 text-[11px]">
                     {statusMessage}
                   </p>
                 )}

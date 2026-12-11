@@ -79,8 +79,21 @@ export interface RoomBookingGuest {
   phone: string;
   email: string;
   nationality?: string;
+  citizenType?: 'indian' | 'international';
+  isoCountryCode?: string;
   idProofType?: IdProofType;
-  idProofNumber?: string;
+  idProofNumber?: string; // Strictly MASKED preview only (e.g. XXXX-XXXX-4829) — raw IDs sealed in AES-256-GCM KYC Vault
+  kycStatus?: 'pending' | 'verified';
+  kycVaultRecordId?: string;
+  kycScore?: number;
+  kycVerifiedAt?: string;
+  kycVerifiedBy?: string;
+  documentExpiry?: string;
+  visaCategory?: string;
+  visaExpiry?: string;
+  portOfEntry?: string;
+  frroStatus?: 'not_required' | 'ready_to_file' | 'filed';
+  mrzVerified?: boolean;
   bookingSource?: BookingSource;
   mealPlan?: MealPlan;
   companyName?: string;
@@ -372,8 +385,12 @@ export interface GuestProfile {
   phone: string;
   email: string;
   nationality: string;
+  citizenType?: 'indian' | 'international';
+  isoCountryCode?: string;
   idProofType: IdProofType;
-  idProofNumber: string;
+  idProofNumber: string; // Strictly masked preview only
+  kycVerified?: boolean;
+  kycVaultRecordId?: string;
   vipTier: GuestVipTier;
   companyName?: string;
   companyGstin?: string;

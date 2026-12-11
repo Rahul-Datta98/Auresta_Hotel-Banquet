@@ -11,7 +11,10 @@ import {
   evaluateRateLimit,
   generateSaltHex,
   hashSecretPBKDF2,
+  pbkdf2Sha256HexFallback,
   recordRateLimitFailure,
+  sha256Hex,
+  sha256HexFallback,
   TEMP_STAGING_ADMIN,
   timingSafeEqualHex,
   validatePasswordStrength,
@@ -224,4 +227,22 @@ test('createTemporaryDemoCredential uses PBKDF2 hashing and flags pre-handover r
   const rotatedPosture = computeSecurityPosture(rotatedVault);
   const rotatedCheck = rotatedPosture.checks.find((c) => c.label === 'Client Production Credentials Rotated');
   assert.equal(rotatedCheck?.passed, true);
+});
+
+test('Pure-TS SHA-256 and PBKDF2-HMAC-SHA-256 LAN fallbacks match Web Crypto bit-for-bit', async () => {
+  const samples = [
+    '',
+    'Hotel Auresta',
+    'A'.repeat(200),
+    'Agartala ₹9,500 · Royal Maharaja Suite 👑',
+  ];
+  for (const s of samples) {
+    assert.equal(sha256HexFallback(s), await sha256Hex(s));
+  }
+
+  const saltHex = '0123456789abcdef0123456789abcdef';
+  const webCryptoHash = await hashSecretPBKDF2('Auresta#Demo2026', saltHex, 500);
+  const fallbackHash = pbkdf2Sha256HexFallback('Auresta#Demo2026', saltHex, 500);
+  assert.equal(fallbackHash, webCryptoHash);
+  assert.equal(fallbackHash.length, 64);
 });

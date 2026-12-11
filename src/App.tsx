@@ -101,6 +101,38 @@ function AurestaShell() {
     return () => window.removeEventListener('gmp-quota-exceeded', onQuotaExceeded);
   }, []);
 
+  // Keep browser URL synchronized so refreshing (F5) inside ERP or QR Room Portal stays in place
+  useEffect(() => {
+    try {
+      const nextUrl = new URL(window.location.href);
+      if (mode === 'os') {
+        nextUrl.pathname = '/';
+        nextUrl.searchParams.set('mode', 'os');
+        nextUrl.searchParams.set('module', osModule);
+        nextUrl.searchParams.delete('room');
+      } else if (mode === 'room-qr') {
+        nextUrl.pathname = '/';
+        nextUrl.searchParams.set('mode', 'room-qr');
+        nextUrl.searchParams.set('room', qrRoomNumber);
+        nextUrl.searchParams.delete('module');
+      } else {
+        if (nextUrl.pathname.toLowerCase().startsWith('/admin')) {
+          nextUrl.pathname = '/';
+        }
+        nextUrl.searchParams.delete('mode');
+        nextUrl.searchParams.delete('module');
+        nextUrl.searchParams.delete('room');
+      }
+      const target = `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`;
+      const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+      if (target !== current) {
+        window.history.replaceState(null, '', target);
+      }
+    } catch {
+      // Ignore history API restrictions in sandboxed frames
+    }
+  }, [mode, osModule, qrRoomNumber]);
+
   const switchToMode = (next: AppMode, nextModule?: OSModule) => {
     if (nextModule) setOsModule(nextModule);
     setMode(next);
@@ -108,7 +140,7 @@ function AurestaShell() {
   };
 
   return (
-    <div className="min-h-screen bg-[#08080A]">
+    <div className={`min-h-screen ${mode === 'os' ? 'bg-[#F7F7F8] text-[#09090B]' : 'bg-[#08080A]'}`}>
       {gmpQuotaExceeded && (
         <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
           <span>
